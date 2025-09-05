@@ -1315,6 +1315,7 @@ public class MultiUserChatManager extends AbstractManager {
     @Nullable
     public MucOptions.User getMucUser(
             @NonNull final Message message, @Nullable final MessageArchiveManager.Query query) {
+
         final var from = message.getFrom();
         if (from == null) {
             return null;
@@ -1351,12 +1352,6 @@ public class MultiUserChatManager extends AbstractManager {
             final Element hatsEl) {
         final var affiliation = item.getAffiliation();
         final var role = item.getRole();
-        var nick = item.getNick();
-        try {
-            if (nicknameIn != null && nick != null && !nick.equals(nicknameIn) && gnu.inet.encoding.Punycode.decode(nick).equals(nicknameIn)) {
-                nick = nicknameIn;
-            }
-        } catch (final Exception e) { }
         Set<MucOptions.Hat> hats = new TreeSet<>();
         if (hatsEl != null) {
             for (final var hat : hatsEl.getChildren()) {
@@ -1368,10 +1363,10 @@ public class MultiUserChatManager extends AbstractManager {
         final Jid fullAddress;
         if (from != null && from.isFullJid()) {
             fullAddress = from;
-        } else if (Strings.isNullOrEmpty(nick)) {
-            fullAddress = null;
         } else {
-            fullAddress = ofNick(conference, nick);
+            // we used to look at item.getNick() to construct a full address
+            // however this could push 'available' users w/ occupant ids out of the user list
+            fullAddress = null;
         }
         final Jid realJid = Jid.Invalid.getNullForInvalid(item.getAttributeAsJid("jid"));
         return new MucOptions.User(
@@ -1379,7 +1374,7 @@ public class MultiUserChatManager extends AbstractManager {
                 fullAddress,
                 realJid,
                 occupantId,
-                nick,
+                null,
                 role,
                 affiliation,
                 hats);
