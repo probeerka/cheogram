@@ -887,10 +887,10 @@
     <string name="add_anway">Добавить всё равно</string>
     <string name="this_looks_like_channel">Это похоже на адрес канала</string>
     <string name="share_backup_files">Поделиться резервными копиями</string>
-    <string name="conversations_backup">Резервная копия Conversations</string>
+    <string name="cheogram_backup">Резервная копия Cheogram</string>
     <string name="event">Событие</string>
     <string name="open_backup">Открыть резервную копию</string>
-    <string name="not_a_backup_file">Выбранный вами файл не является файлом резервной копии Conversations</string>
+    <string name="not_a_backup_file">Выбранный вами файл не является файлом резервной копии Cheogram</string>
     <string name="account_already_setup">Этот аккаунт уже настроен</string>
     <string name="please_enter_password">Введите пароль аккаунта</string>
     <string name="unable_to_perform_this_action">Невозможно совершить это действие</string>

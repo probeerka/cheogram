@@ -847,10 +847,10 @@
     <string name="add_anway">Добавяне въпреки това</string>
     <string name="this_looks_like_channel">Това прилича на адрес на канал</string>
     <string name="share_backup_files">Споделяне на файловете с резервни копия</string>
-    <string name="conversations_backup">Резервно копие от Conversations</string>
+    <string name="cheogram_backup">Резервно копие от Cheogram</string>
     <string name="event">Събитие</string>
     <string name="open_backup">Отваряне на резервно копие</string>
-    <string name="not_a_backup_file">Избраният файл не е резервно копие от Conversations</string>
+    <string name="not_a_backup_file">Избраният файл не е резервно копие от Cheogram</string>
     <string name="account_already_setup">Този профил вече е настроен</string>
     <string name="please_enter_password">Въведете паролата за този профил</string>
     <string name="unable_to_perform_this_action">Това действие не може да бъде извършено</string>

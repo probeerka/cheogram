@@ -510,7 +510,7 @@ public class UIHelper {
         } else if (mime.equals("application/vnd.android.package-archive")) {
             return context.getString(R.string.apk);
         } else if (mime.equals(ExportBackupWorker.MIME_TYPE)) {
-            return context.getString(R.string.conversations_backup);
+            return context.getString(R.string.cheogram_backup);
         } else if (mime.contains("vcard")) {
             return context.getString(R.string.vcard);
         } else if (mime.equals("text/x-vcalendar") || mime.equals("text/calendar")) {

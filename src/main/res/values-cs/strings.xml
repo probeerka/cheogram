@@ -854,10 +854,10 @@
     <string name="add_anway">Přesto přidat</string>
     <string name="this_looks_like_channel">Toto vypadá jako adresa kanálu</string>
     <string name="share_backup_files">Sdílet soubory zálohy</string>
-    <string name="conversations_backup">Záloha Conversations</string>
+    <string name="cheogram_backup">Záloha Cheogram</string>
     <string name="event">Událost</string>
     <string name="open_backup">Otevřít zálohu</string>
-    <string name="not_a_backup_file">Soubor, který jste zvolili, není soubor zálohy Conversations</string>
+    <string name="not_a_backup_file">Soubor, který jste zvolili, není soubor zálohy Cheogram</string>
     <string name="account_already_setup">Tento účet byl již nastaven</string>
     <string name="please_enter_password">Prosím, zadejte heslo k tomuto účtu</string>
     <string name="unable_to_perform_this_action">Nebylo možné vykonat tuto akci</string>

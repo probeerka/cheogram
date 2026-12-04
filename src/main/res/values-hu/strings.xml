@@ -810,10 +810,10 @@
     <string name="add_anway">Hozzáadás mindenképp</string>
     <string name="this_looks_like_channel">Ez egy csatornacímnek tűnik</string>
     <string name="share_backup_files">Biztonsági mentés fájlok megosztása</string>
-    <string name="conversations_backup">Conversations biztonsági mentés</string>
+    <string name="cheogram_backup">Cheogram biztonsági mentés</string>
     <string name="event">Esemény</string>
     <string name="open_backup">Biztonsági mentés megnyitása</string>
-    <string name="not_a_backup_file">A kiválasztott fájl nem Conversations biztonsági mentés fájl</string>
+    <string name="not_a_backup_file">A kiválasztott fájl nem Cheogram biztonsági mentés fájl</string>
     <string name="account_already_setup">Ez a fiók már be lett állítva</string>
     <string name="please_enter_password">Adja meg a fiók jelszavát</string>
     <string name="unable_to_perform_this_action">Nem sikerült végrehajtani ezt a műveletet</string>

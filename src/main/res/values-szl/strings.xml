@@ -883,10 +883,10 @@
     <string name="add_anway">Przidej tak by tak</string>
     <string name="this_looks_like_channel">To wyglōndo jak adresa ôd kanału</string>
     <string name="share_backup_files">Udostympnij zbiory kopiji ibrycznych</string>
-    <string name="conversations_backup">Kopijo ibryczno Conversations</string>
+    <string name="cheogram_backup">Kopijo ibryczno Cheogram</string>
     <string name="event">Zdarzynie</string>
     <string name="open_backup">Ôtwōrz kopijo ibryczno</string>
-    <string name="not_a_backup_file">Wybrany zbiōr to niy ma zbiōr kopije ibrycznyj Conversations</string>
+    <string name="not_a_backup_file">Wybrany zbiōr to niy ma zbiōr kopije ibrycznyj Cheogram</string>
     <string name="account_already_setup">To kōnto już je nasztalowane</string>
     <string name="please_enter_password">Podej hasło dlo tego kōnta</string>
     <string name="unable_to_perform_this_action">Niy idzie wykōnać tyj akcyje</string>

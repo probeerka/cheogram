@@ -860,10 +860,10 @@
     <string name="add_anway">Ajouter quand même</string>
     <string name="this_looks_like_channel">Ceci ressemble à une adresse de salon</string>
     <string name="share_backup_files">Partager les fichiers de sauvegardes</string>
-    <string name="conversations_backup">Sauvegarder les conversations</string>
+    <string name="cheogram_backup">Sauvegarder les conversations</string>
     <string name="event">Événement </string>
     <string name="open_backup">Ouvrir sauvegarde</string>
-    <string name="not_a_backup_file">Le fichier sélectionné n\'est pas une sauvegarde de Conversations</string>
+    <string name="not_a_backup_file">Le fichier sélectionné n\'est pas une sauvegarde de Cheogram</string>
     <string name="account_already_setup">Ce compte a déjà été configuré</string>
     <string name="please_enter_password">Veuillez saisir le mot de passe pour ce compte</string>
     <string name="unable_to_perform_this_action">Impossible de réaliser cette action</string>

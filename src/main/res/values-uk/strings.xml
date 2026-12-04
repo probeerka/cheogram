@@ -848,7 +848,7 @@
     <string name="add_anway">Додати все одно</string>
     <string name="this_looks_like_channel">Це схоже на адресу каналу</string>
     <string name="share_backup_files">Поділитися резервними копіями</string>
-    <string name="conversations_backup">Резервна копія</string>
+    <string name="cheogram_backup">Резервна копія</string>
     <string name="event">Подія</string>
     <string name="open_backup">Відкрити резервну копію</string>
     <string name="not_a_backup_file">Вибраний файл не є резервною копією</string>
