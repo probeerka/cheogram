@@ -2027,10 +2027,9 @@ public class XmppConnectionService extends Service {
 
                                         final int encryption = message.getEncryption();
                                         getHttpConnectionManager().createNewDownloadConnection(message, false, (file) -> {
+                                            if (file == null) return; // still an offer, or the size check failed
                                             message.setEncryption(encryption);
-                                            synchronized (message.getConversation()) {
-                                                if (message.getStatus() == Message.STATUS_WAITING) sendMessage(message, true, true, false, cb);
-                                            }
+                                            if (message.getStatus() == Message.STATUS_WAITING) sendMessage(message, true, true, false, cb);
                                         });
                                         return;
                                     } else if (response.isSuccessful() && html) {
@@ -2082,9 +2081,7 @@ public class XmppConnectionService extends Service {
                                 } catch (final IOException | InterruptedException e) {  }
                             }
                         }
-                        synchronized (message.getConversation()) {
-                            if (message.getStatus() == Message.STATUS_WAITING) sendMessage(message, true, true, false, cb);
-                        }
+                        if (message.getStatus() == Message.STATUS_WAITING) sendMessage(message, true, true, false, cb);
                     });
                 }
             }
