@@ -4268,7 +4268,6 @@ public class ConversationFragment extends XmppFragment
                             conversation.getReceivedMessagesCountSinceUuid(lastMessageUuid));
                 }
                 updateSnackBar(conversation);
-                this.messageListAdapter.notifyDataSetChanged();
                 updateChatMsgHint();
                 if (notifyConversationRead) {
                     binding.messagesView.post(this::fireReadEvent);
