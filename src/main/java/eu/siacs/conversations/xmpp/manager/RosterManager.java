@@ -295,9 +295,7 @@ public class RosterManager extends AbstractManager implements Roster {
         final var item = query.addExtension(new Item());
         item.setJid(address);
         final var serverName = contact.getServerName();
-        if (serverName != null) {
-            item.setItemName(serverName);
-        }
+        item.setItemName(serverName != null ? serverName : contact.getDisplayName());
         item.setGroups(contact.getGroups());
         final var future = this.connection.sendIqPacket(iq);
         Futures.addCallback(
