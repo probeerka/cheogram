@@ -60,7 +60,7 @@ public class MucUsersActivity extends XmppActivity
 
     private void loadAndSubmitUsers() {
         if (mConversation != null) {
-            allUsers = new ArrayList<>(mConversation.getMucOptions().getUsers());
+            allUsers = new ArrayList<>(mConversation.getMucOptions().getUsers(true));
             allUsers.add(mConversation.getMucOptions().getSelf());
             submitFilteredList(mSearchEditText != null ? mSearchEditText.getText().toString() : null);
         }

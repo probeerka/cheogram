@@ -560,10 +560,19 @@ public class MucOptions {
         return Collections2.transform(identifiableUsers, this::getUserOrStub);
     }
 
-    // always all users (including offline)
+    // always all users (including offline); outcasts only when explicitly requested
     public List<User> getUsers() {
+        return getUsers(false);
+    }
+
+    public List<User> getUsers(final boolean includeOutcast) {
         synchronized (this.users) {
-            return ImmutableList.copyOf(Iterables.filter(this.users.values(), u -> !u.isDomain()));
+            return ImmutableList.copyOf(
+                    Iterables.filter(
+                            this.users.values(),
+                            u -> !u.isDomain()
+                                    && (includeOutcast
+                                            || u.getAffiliation() != Affiliation.OUTCAST)));
         }
     }
 
@@ -611,9 +620,7 @@ public class MucOptions {
     }
 
     public int getUserCount() {
-        synchronized (users) {
-            return users.size();
-        }
+        return getUsers().size();
     }
 
     private String getProposedNick() {
