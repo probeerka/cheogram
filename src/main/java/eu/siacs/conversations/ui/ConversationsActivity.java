@@ -1441,6 +1441,12 @@ public class ConversationsActivity extends XmppActivity
     }
 
     @Override
+    public void onStart() {
+        mRedirectInProcess.set(false);
+        super.onStart();
+    }
+
+    @Override
     public void onPause() {
         this.mActivityPaused = true;
         super.onPause();
