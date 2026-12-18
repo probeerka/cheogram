@@ -27,8 +27,11 @@ import android.text.style.URLSpan;
 import android.util.DisplayMetrics;
 import android.util.LruCache;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.ActionMode;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.util.Log;
 import android.view.View;
@@ -178,6 +181,7 @@ public class MessageAdapter extends ArrayAdapter<Message> {
     private OnContactPictureClicked mOnMessageBoxSwipedListener;
     private OnContactPictureLongClicked mOnContactPictureLongClickedListener;
     private OnInlineImageLongClicked mOnInlineImageLongClickedListener;
+    private OnQuoteListener mOnQuoteListener;
     private BubbleDesign bubbleDesign = new BubbleDesign(false, false, false, true, true);
     private final boolean mForceNames;
     private final Map<String, WebxdcUpdate> lastWebxdcUpdate = new HashMap<>();
@@ -252,6 +256,10 @@ public class MessageAdapter extends ArrayAdapter<Message> {
 
     public void setOnInlineImageLongClicked(OnInlineImageLongClicked listener) {
         this.mOnInlineImageLongClickedListener = listener;
+    }
+
+    public void setOnQuoteListener(OnQuoteListener listener) {
+        this.mOnQuoteListener = listener;
     }
 
     @Override
@@ -480,6 +488,7 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         viewHolder.image().setVisibility(View.GONE);
         viewHolder.messageBody().setTypeface(null, Typeface.NORMAL);
         viewHolder.messageBody().setVisibility(View.VISIBLE);
+        viewHolder.messageBody().setTextIsSelectable(false);
         setTextColor(viewHolder.messageBody(), bubbleColor);
         final var body = getSpannableBody(message);
         ImageSpan[] imageSpans = body.getSpans(0, body.length(), ImageSpan.class);
@@ -787,6 +796,62 @@ public class MessageAdapter extends ArrayAdapter<Message> {
             return true;
         });
         viewHolder.messageBody().setMovementMethod(method);
+        final TextView messageBody = viewHolder.messageBody();
+        messageBody.setTextIsSelectable(true);
+        messageBody.setCustomSelectionActionModeCallback(
+                new ActionMode.Callback() {
+
+                    @Override
+                    public boolean onCreateActionMode(ActionMode mode, Menu menu) {
+                        if (mOnQuoteListener != null) {
+                            menu.add(
+                                    Menu.NONE,
+                                    R.id.action_quote_selection,
+                                    Menu.NONE,
+                                    R.string.quote);
+                        }
+                        // returning false keeps the default items (copy, share,
+                        // etc.) in the selection action mode
+                        return false;
+                    }
+
+                    @Override
+                    public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+                        if (item.getItemId() != R.id.action_quote_selection) {
+                            return false;
+                        }
+                        quoteSelection(messageBody);
+                        mode.finish();
+                        return true;
+                    }
+
+                    @Override
+                    public void onDestroyActionMode(ActionMode mode) {}
+                    });
+    }
+
+    private void quoteSelection(final TextView messageBody) {
+        if (mOnQuoteListener == null) {
+            return;
+        }
+        final int start = messageBody.getSelectionStart();
+        final int end = messageBody.getSelectionEnd();
+        if (start < 0 || end < 0 || start == end) {
+            return;
+        }
+        final CharSequence selected =
+                messageBody
+                        .getText()
+                        .subSequence(Math.min(start, end), Math.max(start, end));
+        if (selected.length() > 0) {
+            mOnQuoteListener.onQuote(selected.toString());
+        }
+    }
     }
 
     private void displayDownloadableMessage(
@@ -1117,6 +1182,7 @@ public class MessageAdapter extends ArrayAdapter<Message> {
             viewHolder.messageBody().setText(body);
             viewHolder.messageBody().setTypeface(null, Typeface.NORMAL);
             viewHolder.messageBody().setVisibility(View.VISIBLE);
+            viewHolder.messageBody().setTextIsSelectable(false);
         } else {
             viewHolder.messageBody().setVisibility(View.GONE);
         }
@@ -1977,6 +2043,10 @@ public class MessageAdapter extends ArrayAdapter<Message> {
 
     public interface OnInlineImageLongClicked {
         boolean onInlineImageLongClicked(Cid cid);
+    }
+
+    public interface OnQuoteListener {
+        void onQuote(String text);
     }
 
     private static void setBackgroundTint(final LinearLayout view, final BubbleColor bubbleColor) {

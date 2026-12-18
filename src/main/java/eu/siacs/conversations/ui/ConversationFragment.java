@@ -256,7 +256,8 @@ public class ConversationFragment extends XmppFragment
         implements EditMessage.KeyboardListener,
                 MessageAdapter.OnContactPictureLongClicked,
                 MessageAdapter.OnContactPictureClicked,
-                MessageAdapter.OnInlineImageLongClicked {
+                MessageAdapter.OnInlineImageLongClicked,
+                MessageAdapter.OnQuoteListener {
 
     private static Instant ackModeration = Instant.MIN;
 
@@ -1546,6 +1547,7 @@ public class ConversationFragment extends XmppFragment
         messageListAdapter.setOnContactPictureLongClicked(this);
         messageListAdapter.setOnInlineImageLongClicked(this);
         messageListAdapter.setConversationFragment(this);
+        messageListAdapter.setOnQuoteListener(this);
         binding.messagesView.setAdapter(messageListAdapter);
 
         binding.textinput.addTextChangedListener(
@@ -1792,6 +1794,7 @@ public class ConversationFragment extends XmppFragment
         messageListAdapter.setConversationFragment(null);
         messageListAdapter.setOnMessageBoxClicked(null);
         messageListAdapter.setOnMessageBoxSwiped(null);
+        messageListAdapter.setOnQuoteListener(null);
         binding.conversationViewPager.setAdapter(null);
         if (conversation != null) conversation.setupViewPager(null, null, false, null);
     }
@@ -1971,6 +1974,11 @@ public class ConversationFragment extends XmppFragment
         if (fetchHistoryDialog != null && fetchHistoryDialog.isShowing()) {
             fetchHistoryDialog.hide();
         }
+    }
+
+    @Override
+    public void onQuote(String text) {
+        quoteText(text);
     }
 
     @Override
