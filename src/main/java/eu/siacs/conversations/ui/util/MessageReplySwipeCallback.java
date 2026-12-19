@@ -194,7 +194,7 @@ public class MessageReplySwipeCallback implements View.OnTouchListener {
         }
         icon.setTint(
                 MaterialColors.getColor(
-                        overlayHost, com.google.android.material.R.attr.colorPrimary));
+                        overlayHost, androidx.appcompat.R.attr.colorPrimary));
         final int left =
                 Math.min(
                         view.getLeft() + view.getWidth() + iconMargin,
