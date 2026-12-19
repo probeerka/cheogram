@@ -159,14 +159,17 @@ import eu.siacs.conversations.xmpp.manager.MessageArchiveManager;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MessageAdapter extends ArrayAdapter<Message> {
 
     public static final String DATE_SEPARATOR_BODY = "DATE_SEPARATOR";
+    private static final int SELECTION_ALPHA = 0x80;
     private static final int END = 0;
     private static final int START = 1;
     private static final int STATUS = 2;
@@ -184,6 +187,8 @@ public class MessageAdapter extends ArrayAdapter<Message> {
     private OnInlineImageLongClicked mOnInlineImageLongClickedListener;
     private OnQuoteListener mOnQuoteListener;
     private View.OnTouchListener replySwipeCallback = null;
+    private final Set<String> selectedMessageUuids = new HashSet<>();
+    private OnSelectionChanged onSelectionChanged = null;
     private BubbleDesign bubbleDesign = new BubbleDesign(false, false, false, true, true);
     private final boolean mForceNames;
     private final Map<String, WebxdcUpdate> lastWebxdcUpdate = new HashMap<>();
@@ -236,10 +241,6 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         this.mOnMessageBoxSwipedListener = listener;
     }
 
-    public void setReplySwipeCallback(final View.OnTouchListener listener) {
-        this.replySwipeCallback = listener;
-    }
-
     public void setConversationFragment(ConversationFragment frag) {
         mConversationFragment = frag;
     }
@@ -272,21 +273,52 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         this.replySwipeCallback = listener;
     }
 
-    /**
-     * Highlights the message with the given uuid with a semi transparent accent for about a
-     * second. The highlight is state driven (re-applied on every bind) so it survives view
-     * recycling; the ListView will simply re-render without it once the handler cleared it.
-     *
-     * @param uuid the uuid of the message to highlight
-     */
-    public void highlightMessage(final String uuid) {
+    public void setOnSelectionChanged(final OnSelectionChanged listener) {
+        this.onSelectionChanged = listener;
+    }
+
+    public boolean isInSelectionMode() {
+        return !selectedMessageUuids.isEmpty();
+    }
+
+    public Set<String> getSelectedMessageUuids() {
+        return new HashSet<>(selectedMessageUuids);
+    }
+
+    public void startSelection(final Message message) {
+        if (message.getUuid() == null || !selectedMessageUuids.isEmpty()) {
+            return;
+        }
+        selectedMessageUuids.add(message.getUuid());
+        notifyDataSetChanged();
+        notifySelectionChanged();
+    }
+
+    public void toggleSelection(final Message message) {
+        final String uuid = message.getUuid();
         if (uuid == null) {
             return;
         }
-        this.highlightedUuid = uuid;
+        if (!selectedMessageUuids.remove(uuid)) {
+            selectedMessageUuids.add(uuid);
+        }
         notifyDataSetChanged();
-        this.highlightHandler.removeCallbacks(clearHighlightRunnable);
-        this.highlightHandler.postDelayed(clearHighlightRunnable, HIGHLIGHT_DURATION_MS);
+        notifySelectionChanged();
+    }
+
+    public void clearSelection() {
+        if (selectedMessageUuids.isEmpty()) {
+            return;
+        }
+        selectedMessageUuids.clear();
+        notifyDataSetChanged();
+        notifySelectionChanged();
+    }
+
+    private void notifySelectionChanged() {
+        if (this.onSelectionChanged != null) {
+            this.onSelectionChanged.onSelectionChanged();
+        }
     }
 
     @Override
@@ -880,6 +912,28 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         }
     }
 
+    private void applyItemDecorations(
+            final BubbleMessageItemViewHolder viewHolder, final Message message) {
+        final boolean selected = selectedMessageUuids.contains(message.getUuid());
+        if (selected) {
+            final var container =
+                    MaterialColors.getColor(
+                            viewHolder.root(),
+                            com.google.android.material.R.attr.colorPrimaryContainer);
+            viewHolder.root()
+                    .setBackgroundColor(
+                            Color.argb(
+                                    SELECTION_ALPHA,
+                                    Color.red(container),
+                                    Color.green(container),
+                                    Color.blue(container)));
+        } else {
+            // reset in case the view holder is recycled from a decorated message
+            viewHolder.root().setBackgroundColor(Color.TRANSPARENT);
+        }
+        viewHolder.selectionIndicator().setVisibility(selected ? View.VISIBLE : View.GONE);
+    }
+
     private void displayDownloadableMessage(
             final BubbleMessageItemViewHolder viewHolder,
             final Message message,
@@ -1412,39 +1466,49 @@ public class MessageAdapter extends ArrayAdapter<Message> {
 
         resetClickListener(viewHolder.messageBox(), viewHolder.messageBody());
 
-        viewHolder.messageBox().setOnClickListener(v -> {
-            if (MessageAdapter.this.mOnMessageBoxClickedListener != null) {
-                MessageAdapter.this.mOnMessageBoxClickedListener
-                        .onContactPictureClicked(message);
-            }
-        });
+        viewHolder
+                .messageBox()
+                .setOnClickListener(
+                        v -> {
+                            if (onSelectionChanged == null) {
+                                return;
+                            }
+                            if (isInSelectionMode()) {
+                                // in selection mode a plain tap toggles the selection
+                                toggleSelection(message);
+                            } else {
+                                // in normal mode a plain tap opens the context menu
+                                v.showContextMenu();
+                            }
+                        });
+        viewHolder
+                .messageBox()
+                .setOnLongClickListener(
+                        v -> {
+                            if (onSelectionChanged == null) {
+                                // screens without selection support keep the long
+                                // press context menu
+                                return false;
+                            }
+                            // long press starts the selection mode instead of
+                            // opening the context menu
+                            if (selectedMessageUuids.isEmpty()) {
+                                startSelection(message);
+                            }
+                            return true;
+                        });
         viewHolder.messageBox().setOnTouchListener(replySwipeCallback);
         viewHolder.image().setOnTouchListener(replySwipeCallback);
         viewHolder.time().setOnTouchListener(replySwipeCallback);
 
-        // Treat touch-up as click so we don't have to touch twice
-        // (touch twice is because it's waiting to see if you double-touch for text selection)
-        viewHolder.messageBody().setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_UP) {
-                if (MessageAdapter.this.mOnMessageBoxClickedListener != null) {
-                    MessageAdapter.this.mOnMessageBoxClickedListener
-                        .onContactPictureClicked(message);
-                }
-            }
-
-            return false;
-        });
-        viewHolder.messageBody().setOnClickListener(v -> {
-            if (MessageAdapter.this.mOnMessageBoxClickedListener != null) {
-                MessageAdapter.this.mOnMessageBoxClickedListener
-                        .onContactPictureClicked(message);
-            }
-        });
+        // in normal mode the text is not clickable so taps and long presses fall
+        // through to the bubble (context menu and multi selection); links stay
+        // clickable through the movement method
+        viewHolder.messageBody().setOnTouchListener(null);
+        viewHolder.messageBody().setOnClickListener(null);
         viewHolder.messageBody().setAccessibilityDelegate(null);
 
-        viewHolder.messageBox().setOnTouchListener(replySwipeCallback);
-
-        applyHighlight(viewHolder, message);
+        applyItemDecorations(viewHolder, message);
 
         viewHolder
                 .contactPicture()
@@ -2085,6 +2149,10 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         void onQuote(String text);
     }
 
+    public interface OnSelectionChanged {
+        void onSelectionChanged();
+    }
+
     private static void setBackgroundTint(final LinearLayout view, final BubbleColor bubbleColor) {
         view.setBackgroundTintList(bubbleToColorStateList(view, bubbleColor));
     }
@@ -2252,6 +2320,8 @@ public class MessageAdapter extends ArrayAdapter<Message> {
 
         protected abstract View statusLine();
 
+        protected abstract ImageView selectionIndicator();
+
         protected abstract GithubIdenticonView threadIdenticon();
 
         protected abstract ListView linkDescriptions();
@@ -2350,6 +2420,15 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         @Override
         protected View statusLine() {
             return this.binding.statusLine;
+        }
+
+        @Override
+        protected ImageView selectionIndicator() {
+            return this.binding.selectionIndicator;
+        }
+
+        protected TextView encryption() {
+            return this.binding.messageEncryption;
         }
 
         @Override
@@ -2460,6 +2539,16 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         @Override
         protected View messageBoxInner() {
             return this.binding.messageBoxInner;
+        }
+
+        @Override
+        protected ImageView selectionIndicator() {
+            return this.binding.selectionIndicator;
+        }
+
+        @Override
+        protected ImageView contactPicture() {
+            return this.binding.messagePhoto;
         }
 
         @Override

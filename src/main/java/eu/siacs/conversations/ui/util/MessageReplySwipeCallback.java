@@ -29,8 +29,8 @@ import java.util.function.BooleanSupplier;
  * working through the normal view handling. Touches that start on the selectable message text
  * never even reach this callback because the TextView consumes them itself.
  *
- * <p>A left swipe moves the bubble (with resistance) up to a maximum of roughly 56dp. Crossing
- * the trigger threshold of roughly 40dp gives haptic feedback (KEYBOARD_TAP) and reveals a reply
+ * <p>A left swipe moves the bubble (with resistance) up to a maximum of roughly 44dp. Crossing
+ * the trigger threshold of roughly 26dp gives haptic feedback (KEYBOARD_TAP) and reveals a reply
  * icon next to the bubble. Releasing past the threshold triggers the reply.
  */
 public class MessageReplySwipeCallback implements View.OnTouchListener {
@@ -39,8 +39,8 @@ public class MessageReplySwipeCallback implements View.OnTouchListener {
         void onReplyTriggered(@NonNull Message message);
     }
 
-    private static final float MAX_TRANSLATION_DP = 56f;
-    private static final float TRIGGER_THRESHOLD_DP = 40f;
+    private static final float MAX_TRANSLATION_DP = 44f;
+    private static final float TRIGGER_THRESHOLD_DP = 26f;
     private static final float RESISTANCE = 0.5f;
     private static final float ICON_SIZE_DP = 24f;
     private static final float ICON_MARGIN_DP = 8f;

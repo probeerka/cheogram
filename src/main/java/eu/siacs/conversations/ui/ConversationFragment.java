@@ -103,8 +103,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.common.base.Optional;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.common.base.Optional;
 import com.google.common.base.Strings;
 import com.google.common.collect.Collections2;
 import com.google.common.collect.ImmutableList;
@@ -245,6 +243,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -310,6 +309,13 @@ public class ConversationFragment extends XmppFragment
     private String lastMessageUuid = null;
     private Conversation conversation;
     private FragmentConversationBinding binding;
+    private final OnBackPressedCallback selectionModeBackPressed =
+            new OnBackPressedCallback(false) {
+                @Override
+                public void handleOnBackPressed() {
+                    messageListAdapter.clearSelection();
+                }
+            };
     private Toast messageLoaderToast;
     private boolean reInitRequiredOnStart = true;
     private int identiconWidth = -1;
@@ -1443,6 +1449,9 @@ public class ConversationFragment extends XmppFragment
         super.onCreate(savedInstanceState);
         setHasOptionsMenu(true);
         requireXmppActivity().getOnBackPressedDispatcher().addCallback(this, backPressedLeaveSingleThread);
+        requireActivity()
+                .getOnBackPressedDispatcher()
+                .addCallback(this, this.selectionModeBackPressed);
         // On wide-screen devices, `secondary_fragment` is initialized to an empty `ConversationFragment`
         final var conversation = this.conversation;
         if (savedInstanceState == null && conversation != null) {
@@ -1562,7 +1571,12 @@ public class ConversationFragment extends XmppFragment
                         messageListAdapter,
                         this::isReplySwipeEnabled,
                         this::setupReply));
+        messageListAdapter.setOnSelectionChanged(this::updateSelectionModeUi);
         binding.messagesView.setAdapter(messageListAdapter);
+
+        binding.selectionCancel.setOnClickListener(v -> messageListAdapter.clearSelection());
+        binding.selectionReply.setOnClickListener(this::onSelectionReply);
+        binding.selectionForward.setOnClickListener(v -> forwardSelectedMessages());
 
         binding.textinput.addTextChangedListener(
                 new StylingHelper.MessageEditorStyler(binding.textinput, messageListAdapter));
@@ -2077,10 +2091,95 @@ public class ConversationFragment extends XmppFragment
 
     private boolean isReplySwipeEnabled() {
         final Conversation c = this.conversation;
-        // read-only conversations (e.g. not participating in a group chat) can not reply
+        // read-only conversations (e.g. not participating in a group chat) can not reply;
+        // while messages are selected the swipe would fight with the tap-to-toggle
         return c != null
                 && (c.getMode() == Conversational.MODE_SINGLE
-                        || c.getMucOptions().participating());
+                        || c.getMucOptions().participating())
+                && !messageListAdapter.isInSelectionMode();
+    }
+
+    private void updateSelectionModeUi() {
+        if (this.binding == null) {
+            return;
+        }
+        final boolean selectionMode = messageListAdapter.isInSelectionMode();
+        selectionModeBackPressed.setEnabled(selectionMode);
+        binding.selectionPanel.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
+        if (selectionMode) {
+            hideSoftKeyboard(requireActivity());
+            final var selected = getSelectedMessages();
+            final var single = selected.size() == 1 ? selected.get(0) : null;
+            final boolean canReply =
+                    single != null
+                            && single.getType() != Message.TYPE_STATUS
+                            && !single.isDeleted();
+            binding.selectionReply.setVisibility(canReply ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void onSelectionReply(final View view) {
+        final var selected = getSelectedMessages();
+        if (selected.size() != 1) {
+            return;
+        }
+        final var message = selected.get(0);
+        messageListAdapter.clearSelection();
+        setupReply(message);
+    }
+
+    private List<Message> getSelectedMessages() {
+        final var uuids = messageListAdapter.getSelectedMessageUuids();
+        final List<Message> selected = new ArrayList<>();
+        synchronized (this.messageList) {
+            for (final var message : this.messageList) {
+                if (message.getUuid() != null && uuids.contains(message.getUuid())) {
+                    selected.add(message);
+                }
+            }
+        }
+        selected.sort(Comparator.comparingLong(Message::getTimeSent));
+        return selected;
+    }
+
+    private void forwardSelectedMessages() {
+        final var selected = getSelectedMessages();
+        if (selected.isEmpty()) {
+            return;
+        }
+        final List<Conversation> conversations = new ArrayList<>();
+        for (final var conversation : getXmppConnectionService().getConversations()) {
+            if (conversation.getAccount().isEnabled()) {
+                conversations.add(conversation);
+            }
+        }
+        final String[] names =
+                conversations.stream().map(Conversation::getName).toArray(String[]::new);
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.forward)
+                .setItems(
+                        names,
+                        (dialog, which) -> {
+                            forwardMessages(conversations.get(which), selected);
+                            messageListAdapter.clearSelection();
+                        })
+                .show();
+    }
+
+    private void forwardMessages(final Conversation target, final List<Message> messages) {
+        for (final var message : messages) {
+            if (!MessageUtils.isQuoteableEncryption(message) && !message.hasFileOnRemoteHost()) {
+                // never forward ciphertext or decryption placeholders
+                continue;
+            }
+            final var forwarded =
+                    new Message(target, message.getBody(), target.getNextEncryption());
+            Message.configurePrivateMessage(forwarded);
+            if (message.hasFileOnRemoteHost() || message.isOOb()) {
+                forwarded.setOob(true);
+            }
+            requireXmppActivity().xmppConnectionService.sendMessage(forwarded);
+        }
     }
 
     @Override
@@ -3822,6 +3921,10 @@ public class ConversationFragment extends XmppFragment
         this.binding.textinput.setKeyboardListener(this);
         this.binding.textinputSubject.setKeyboardListener(this);
         messageListAdapter.updatePreferences();
+        if (this.conversation != originalConversation) {
+            // leaving the previous conversation also leaves its selection behind
+            messageListAdapter.clearSelection();
+        }
         refresh(false);
         requireXmppActivity().invalidateOptionsMenu();
         this.conversation.messagesLoaded.set(true);
