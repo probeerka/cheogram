@@ -308,6 +308,8 @@
     <string name="message_options">Параметры сообщения</string>
     <string name="quote">Цитировать</string>
     <string name="paste_as_quote">Вставить как цитату</string>
+    <string name="original_message_not_found">Исходное сообщение не найдено</string>
+    <string name="encrypted_message">Зашифрованное сообщение</string>
     <string name="copy_original_url">Копировать адрес ссылки</string>
     <string name="send_again">Отправить ещё раз</string>
     <string name="file_url">URL файла</string>

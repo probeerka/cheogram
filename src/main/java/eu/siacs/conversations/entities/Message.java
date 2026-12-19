@@ -182,6 +182,8 @@ public class Message extends AbstractEntity
     private Set<ReadByMarker> readByMarkers = new CopyOnWriteArraySet<>();
     protected Message mInReplyTo = null;
     private Collection<Reaction> reactions = Collections.emptyList();
+    private String replyToId = null;
+    private Jid replyToJid = null;
 
     private Boolean isGeoUri = null;
     private Uri wholeIsKnownURI = null;
@@ -493,7 +495,17 @@ public class Message extends AbstractEntity
         clearReplyReact();
 
         if (body == null) body = new SpannableStringBuilder(getBody(true));
-        setBody(QuoteHelper.quote(MessageUtils.prepareQuote(replyTo)) + "\n\n");
+        // never leak ciphertext, decryption placeholders, file URLs or retracted text into
+        // the plain text fallback; XEP-0461 permits sending <reply> without <fallback>
+        final boolean quotable =
+                !replyTo.isDeleted()
+                        && !replyTo.isFileOrImage()
+                        && MessageUtils.isQuoteableEncryption(replyTo);
+        if (quotable) {
+            setBody(QuoteHelper.quote(MessageUtils.prepareQuote(replyTo)) + "\n\n");
+        } else {
+            setBody("");
+        }
 
         final String replyId = replyTo.replyId();
         if (replyId == null) return;
@@ -503,11 +515,13 @@ public class Message extends AbstractEntity
                 .setAttribute("to", replyTo.getCounterpart())
                 .setAttribute("id", replyId)
         );
-        final Element fallback = new Element("fallback", "urn:xmpp:fallback:0").setAttribute("for", "urn:xmpp:reply:0");
-        fallback.addChild("body", "urn:xmpp:fallback:0")
-                .setAttribute("start", "0")
-                .setAttribute("end", "" + this.body.codePointCount(0, this.body.length()));
-        addPayload(fallback);
+        if (quotable) {
+            final Element fallback = new Element("fallback", "urn:xmpp:fallback:0").setAttribute("for", "urn:xmpp:reply:0");
+            fallback.addChild("body", "urn:xmpp:fallback:0")
+                    .setAttribute("start", "0")
+                    .setAttribute("end", "" + this.body.codePointCount(0, this.body.length()));
+            addPayload(fallback);
+        }
 
         appendBody(body);
         setInReplyTo(replyTo);

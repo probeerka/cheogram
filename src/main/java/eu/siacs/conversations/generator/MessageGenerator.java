@@ -25,6 +25,8 @@ import im.conversations.android.xmpp.model.markers.Markable;
 import im.conversations.android.xmpp.model.reactions.Reaction;
 import im.conversations.android.xmpp.model.reactions.Reactions;
 import im.conversations.android.xmpp.model.receipts.Received;
+import im.conversations.android.xmpp.model.sfs.FileSharing;
+import im.conversations.android.xmpp.model.sfs.Sources;
 import im.conversations.android.xmpp.model.unique.OriginId;
 import java.text.SimpleDateFormat;
 import java.util.Collection;

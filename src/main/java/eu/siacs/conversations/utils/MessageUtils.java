@@ -46,6 +46,18 @@ public class MessageUtils {
 
     public static final String EMPTY_STRING = "";
 
+    /**
+     * Returns true if the message body is plain text that is safe to display or quote: either
+     * unencrypted or successfully decrypted. Ciphertext (PGP, OTR) and decryption placeholders
+     * (OMEMO failed / not for this device) must never end up in quotes or fallbacks.
+     */
+    public static boolean isQuoteableEncryption(final Message message) {
+        final int encryption = message.getEncryption();
+        return encryption == Message.ENCRYPTION_NONE
+                || encryption == Message.ENCRYPTION_DECRYPTED
+                || encryption == Message.ENCRYPTION_AXOLOTL;
+    }
+
     public static String prepareQuote(final Message message) {
         return prepareQuote(message, Config.QUOTING_MAX_DEPTH, -1);
     }

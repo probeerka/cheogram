@@ -852,7 +852,6 @@ public class MessageAdapter extends ArrayAdapter<Message> {
             mOnQuoteListener.onQuote(selected.toString());
         }
     }
-    }
 
     private void displayDownloadableMessage(
             final BubbleMessageItemViewHolder viewHolder,
@@ -1619,7 +1618,20 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         } else {
             viewHolder.inReplyToBox().setVisibility(View.VISIBLE);
             viewHolder.inReplyTo().setText(UIHelper.getMessageDisplayName(message.getInReplyTo()));
-            var body = getSpannableBody(message.getInReplyTo());
+            SpannableStringBuilder body;
+            if (message.getInReplyTo().isDeleted()) {
+                // do not display retracted text in the quote
+                body = new SpannableStringBuilder(
+                        message.getInReplyTo().isFileOrImage()
+                                ? activity.getString(R.string.file_deleted)
+                                : "");
+            } else if (!MessageUtils.isQuoteableEncryption(message.getInReplyTo())) {
+                // do not display ciphertext or decryption placeholders in the quote
+                body = new SpannableStringBuilder(
+                        activity.getString(R.string.encrypted_message));
+            } else {
+                body = getSpannableBody(message.getInReplyTo());
+            }
             final var processMarkup = body.getSpans(0, body.length(), Message.PlainTextSpan.class).length > 0;
             if (body.length() > Config.MAX_DISPLAY_MESSAGE_CHARS / 4) {
                  body = new SpannableStringBuilder(body, 0, Config.MAX_DISPLAY_MESSAGE_CHARS / 4);

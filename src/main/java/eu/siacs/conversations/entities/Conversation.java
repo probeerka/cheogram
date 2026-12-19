@@ -705,6 +705,26 @@ public class Conversation extends AbstractEntity
         return null;
     }
 
+    public Message findReplyOrigin(final String replyToId) {
+        if (replyToId == null) {
+            return null;
+        }
+        synchronized (this.messages) {
+            for (final var message : this.messages) {
+                if (message.getType() == Message.TYPE_STATUS
+                        || message.getType() == Message.TYPE_RTP_SESSION) {
+                    continue;
+                }
+                if (replyToId.equals(message.getUuid())
+                        || replyToId.equals(message.getRemoteMsgId())
+                        || replyToId.equals(message.getServerMsgId())) {
+                    return message;
+                }
+            }
+        }
+        return null;
+    }
+
     public boolean hasMessageWithCounterpart(Jid counterpart) {
         synchronized (this.messages) {
             for (Message message : this.messages) {

@@ -311,6 +311,8 @@
     <string name="message_options">Message options</string>
     <string name="quote">Quote</string>
     <string name="paste_as_quote">Paste as quote</string>
+    <string name="original_message_not_found">Original message not found</string>
+    <string name="encrypted_message">Encrypted message</string>
     <string name="copy_original_url">Copy original URL</string>
     <string name="send_again">Send again</string>
     <string name="retry_with_p2p">Retry with P2P</string>

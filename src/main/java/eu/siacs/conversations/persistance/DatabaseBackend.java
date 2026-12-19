@@ -755,6 +755,10 @@ public class DatabaseBackend extends SQLiteOpenHelper {
                         + Message.REACTIONS
                         + " TEXT,"
                         + Message.REMOTE_MSG_ID
+                        + " TEXT, "
+                        + Message.REPLY_TO_ID
+                        + " TEXT, "
+                        + Message.REPLY_TO_JID
                         + " TEXT, FOREIGN KEY("
                         + Message.CONVERSATION
                         + ") REFERENCES "
