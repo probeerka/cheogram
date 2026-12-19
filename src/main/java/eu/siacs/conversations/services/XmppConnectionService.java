@@ -554,7 +554,15 @@ public class XmppConnectionService extends Service {
     public ListenableFuture<Void> attachLocationToConversation(
             final Conversation conversation, final Uri uri, final String subject) {
         final var encryption = conversation.getNextEncryption();
-        final Message message = new Message(conversation, uri.toString(), encryption);
+        final Message message;
+        if (conversation.getReplyTo() == null) {
+            message = new Message(conversation, uri.toString(), encryption);
+        } else {
+            // propagate an active reply into location messages like the file path does
+            message = conversation.getReplyTo().reply();
+            message.setEncryption(encryption);
+            message.setBody(uri.toString());
+        }
         if (subject != null && subject.length() > 0) message.setSubject(subject);
         message.setThread(conversation.getThread());
         Message.configurePrivateMessage(message);
@@ -597,6 +605,10 @@ public class XmppConnectionService extends Service {
 
     public ListenableFuture<Void> attachImageToConversation(
             final Conversation conversation, final Uri uri, final String type, final String subject) {
+        final var messageUuid = FileBackend.getMessageUuid(this, uri);
+        if (messageUuid.isPresent()) {
+            return attachFileToConversation(conversation, uri, type, subject);
+        }
         final String mimeType = MimeUtils.guessMimeTypeFromUriAndMime(this, uri, type);
         final String compressPictures = getCompressPicturesPreference();
 

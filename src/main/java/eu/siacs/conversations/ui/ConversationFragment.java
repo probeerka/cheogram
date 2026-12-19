@@ -189,6 +189,7 @@ import eu.siacs.conversations.ui.util.DateSeparator;
 import eu.siacs.conversations.ui.util.EditMessageActionModeCallback;
 import eu.siacs.conversations.ui.util.ListViewUtils;
 import eu.siacs.conversations.ui.util.MenuDoubleTabUtil;
+import eu.siacs.conversations.ui.util.MessageReplySwipeCallback;
 import eu.siacs.conversations.ui.util.MucDetailsContextMenuHelper;
 import eu.siacs.conversations.ui.util.PendingItem;
 import eu.siacs.conversations.ui.util.PresenceSelector;
@@ -1554,6 +1555,13 @@ public class ConversationFragment extends XmppFragment
         messageListAdapter.setConversationFragment(this);
         messageListAdapter.setOnQuoteListener(this);
         messageListAdapter.setOnReplyClicked(this);
+        messageListAdapter.setReplySwipeCallback(
+                new MessageReplySwipeCallback(
+                        requireContext(),
+                        binding.messagesView,
+                        messageListAdapter,
+                        this::isReplySwipeEnabled,
+                        this::setupReply));
         binding.messagesView.setAdapter(messageListAdapter);
 
         binding.textinput.addTextChangedListener(
@@ -1575,9 +1583,13 @@ public class ConversationFragment extends XmppFragment
             conversation.setUserSelectedThread(true);
         });
 
-        messageListAdapter.setOnMessageBoxSwiped(message -> {
-            quoteMessage(message);
-        });
+        messageListAdapter.setReplySwipeCallback(
+                new MessageReplySwipeCallback(
+                        requireContext(),
+                        binding.messagesView,
+                        messageListAdapter,
+                        this::isReplySwipeEnabled,
+                        this::setupReply));
 
         binding.threadIdenticonLayout.setOnClickListener(v -> {
             boolean wasLocked = conversation.getLockThread();
@@ -1799,7 +1811,6 @@ public class ConversationFragment extends XmppFragment
         messageListAdapter.setOnInlineImageLongClicked(null);
         messageListAdapter.setConversationFragment(null);
         messageListAdapter.setOnMessageBoxClicked(null);
-        messageListAdapter.setOnMessageBoxSwiped(null);
         messageListAdapter.setOnQuoteListener(null);
         binding.conversationViewPager.setAdapter(null);
         if (conversation != null) conversation.setupViewPager(null, null, false, null);
@@ -1838,6 +1849,14 @@ public class ConversationFragment extends XmppFragment
         }
 
         return false;
+    }
+
+    private boolean isReplySwipeEnabled() {
+        final Conversation c = this.conversation;
+        // read-only conversations (e.g. not participating in a group chat) can not reply
+        return c != null
+                && (c.getMode() == Conversational.MODE_SINGLE
+                        || c.getMucOptions().participating());
     }
 
     private void setupReply(Message message) {
@@ -2056,6 +2075,14 @@ public class ConversationFragment extends XmppFragment
         return conversation.getAccount().getJid().asBareJid();
     }
 
+    private boolean isReplySwipeEnabled() {
+        final Conversation c = this.conversation;
+        // read-only conversations (e.g. not participating in a group chat) can not reply
+        return c != null
+                && (c.getMode() == Conversational.MODE_SINGLE
+                        || c.getMucOptions().participating());
+    }
+
     @Override
     public void onReplyClicked(final Message original) {
         if (this.binding == null) {
@@ -2069,27 +2096,7 @@ public class ConversationFragment extends XmppFragment
             return;
         }
         binding.messagesView.smoothScrollToPosition(position);
-        // briefly flash the original message once it is (or if it already is) visible
-        binding.messagesView.post(
-                () -> {
-                    if (this.binding == null) {
-                        return;
-                    }
-                    final int first = binding.messagesView.getFirstVisiblePosition();
-                    final View child = binding.messagesView.getChildAt(position - first);
-                    if (child != null) {
-                        child.animate()
-                                .alpha(0.3f)
-                                .setDuration(200)
-                                .withEndAction(
-                                        () ->
-                                                child.animate()
-                                                        .alpha(1f)
-                                                        .setDuration(400)
-                                                        .start())
-                                .start();
-                    }
-                });
+        messageListAdapter.highlightMessage(original.getUuid());
     }
 
     @Override

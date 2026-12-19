@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.AsyncTask;
@@ -182,6 +183,7 @@ public class MessageAdapter extends ArrayAdapter<Message> {
     private OnContactPictureLongClicked mOnContactPictureLongClickedListener;
     private OnInlineImageLongClicked mOnInlineImageLongClickedListener;
     private OnQuoteListener mOnQuoteListener;
+    private View.OnTouchListener replySwipeCallback = null;
     private BubbleDesign bubbleDesign = new BubbleDesign(false, false, false, true, true);
     private final boolean mForceNames;
     private final Map<String, WebxdcUpdate> lastWebxdcUpdate = new HashMap<>();
@@ -234,6 +236,10 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         this.mOnMessageBoxSwipedListener = listener;
     }
 
+    public void setReplySwipeCallback(final View.OnTouchListener listener) {
+        this.replySwipeCallback = listener;
+    }
+
     public void setConversationFragment(ConversationFragment frag) {
         mConversationFragment = frag;
     }
@@ -260,6 +266,27 @@ public class MessageAdapter extends ArrayAdapter<Message> {
 
     public void setOnQuoteListener(OnQuoteListener listener) {
         this.mOnQuoteListener = listener;
+    }
+
+    public void setReplySwipeCallback(final View.OnTouchListener listener) {
+        this.replySwipeCallback = listener;
+    }
+
+    /**
+     * Highlights the message with the given uuid with a semi transparent accent for about a
+     * second. The highlight is state driven (re-applied on every bind) so it survives view
+     * recycling; the ListView will simply re-render without it once the handler cleared it.
+     *
+     * @param uuid the uuid of the message to highlight
+     */
+    public void highlightMessage(final String uuid) {
+        if (uuid == null) {
+            return;
+        }
+        this.highlightedUuid = uuid;
+        notifyDataSetChanged();
+        this.highlightHandler.removeCallbacks(clearHighlightRunnable);
+        this.highlightHandler.postDelayed(clearHighlightRunnable, HIGHLIGHT_DURATION_MS);
     }
 
     @Override
@@ -1391,14 +1418,9 @@ public class MessageAdapter extends ArrayAdapter<Message> {
                         .onContactPictureClicked(message);
             }
         });
-        SwipeDetector swipeDetector = new SwipeDetector((action) -> {
-            if (action == SwipeDetector.Action.LR && MessageAdapter.this.mOnMessageBoxSwipedListener != null) {
-                MessageAdapter.this.mOnMessageBoxSwipedListener.onContactPictureClicked(message);
-            }
-        });
-        viewHolder.messageBox().setOnTouchListener(swipeDetector);
-        viewHolder.image().setOnTouchListener(swipeDetector);
-        viewHolder.time().setOnTouchListener(swipeDetector);
+        viewHolder.messageBox().setOnTouchListener(replySwipeCallback);
+        viewHolder.image().setOnTouchListener(replySwipeCallback);
+        viewHolder.time().setOnTouchListener(replySwipeCallback);
 
         // Treat touch-up as click so we don't have to touch twice
         // (touch twice is because it's waiting to see if you double-touch for text selection)
@@ -1410,8 +1432,6 @@ public class MessageAdapter extends ArrayAdapter<Message> {
                 }
             }
 
-            swipeDetector.onTouch(v, event);
-
             return false;
         });
         viewHolder.messageBody().setOnClickListener(v -> {
@@ -1421,6 +1441,10 @@ public class MessageAdapter extends ArrayAdapter<Message> {
             }
         });
         viewHolder.messageBody().setAccessibilityDelegate(null);
+
+        viewHolder.messageBox().setOnTouchListener(replySwipeCallback);
+
+        applyHighlight(viewHolder, message);
 
         viewHolder
                 .contactPicture()
