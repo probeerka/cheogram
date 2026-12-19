@@ -863,6 +863,15 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         final TextView messageBody = viewHolder.messageBody();
         final boolean textSelectable = isInSelectionMode() || textSelectionActive;
         if (textSelectable) {
+            messageBody.setOnClickListener(
+                    v -> {
+                        // in selection mode a plain tap on the text toggles the
+                        // selection; while a word selection is active the editor
+                        // handles the tap instead
+                        if (isInSelectionMode()) {
+                            toggleSelection(message);
+                        }
+                    });
             messageBody.setOnLongClickListener(
                     v -> {
                         if (isInSelectionMode()) {
@@ -878,10 +887,11 @@ public class MessageAdapter extends ArrayAdapter<Message> {
                     });
             messageBody.setTextIsSelectable(true);
         } else {
-            // in normal mode the text is not selectable so long press and double
-            // tap anywhere on the message are handled by the bubble (multi
-            // selection and context menu); links stay clickable through the
-            // movement method
+            // in normal mode the text is not selectable so taps and long presses
+            // anywhere on the message fall through to the bubble (context menu
+            // and multi selection); links stay clickable through the movement
+            // method
+            messageBody.setOnClickListener(null);
             messageBody.setOnLongClickListener(null);
             messageBody.setTextIsSelectable(false);
         }
@@ -927,8 +937,9 @@ public class MessageAdapter extends ArrayAdapter<Message> {
                     @Override
                     public void onDestroyActionMode(ActionMode mode) {
                         textSelectionActive = false;
-                        // re-render so the text becomes non selectable again once
-                        // the word selection is closed
+                        // make the text non selectable again right away and
+                        // re-render so the other views follow
+                        messageBody.setTextIsSelectable(false);
                         notifyDataSetChanged();
                     }
                 });
