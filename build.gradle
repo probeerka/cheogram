@@ -159,6 +159,12 @@ android {
         targetSdkVersion 36
         versionCode 42026 + tags.size()
         versionName grgit.describe(always: true)
+        if (project.hasProperty('versionCode')) {
+            versionCode project.property('versionCode').toInteger()
+        }
+        if (project.hasProperty('versionNameSuffix')) {
+            versionNameSuffix project.property('versionNameSuffix')
+        }
         applicationId "eu.siacs.conversations"
         def appName = "Conversations"
         resValue "string", "app_name", appName
