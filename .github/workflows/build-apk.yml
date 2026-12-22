@@ -11,6 +11,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Set branch label
         run: echo "BRANCH_LABEL=$(echo '${{ github.ref_name }}' | sed -e 's|^feature/||' -e 's|[^a-zA-Z0-9._-]|-|g')" >> "$GITHUB_ENV"
