@@ -266,17 +266,17 @@ public class FileBackend {
         final var scheme = uri.getScheme();
         final var authority = uri.getAuthority();
         if (Strings.isNullOrEmpty(authority) || Strings.isNullOrEmpty(scheme)) {
-            return Optional.absent();
+            return Optional.empty();
         }
         if (scheme.equals("content") && getAuthority(context).equals(authority)) {
             final var uuid = uri.getQueryParameter("uuid");
             if (Strings.isNullOrEmpty(uuid)) {
-                return Optional.absent();
+                return Optional.empty();
             } else {
                 return Optional.of(uuid);
             }
         } else {
-            return Optional.absent();
+            return Optional.empty();
         }
     }
 

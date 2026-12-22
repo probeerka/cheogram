@@ -41,7 +41,6 @@ import android.provider.MediaStore;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
-import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.style.ImageSpan;
 import android.util.DisplayMetrics;
@@ -1875,7 +1874,7 @@ public class ConversationFragment extends XmppFragment
             return;
         }
 
-        final Spannable body;
+        final SpannableStringBuilder body;
         if (message.isDeleted()) {
             body = new SpannableStringBuilder(
                     message.isFileOrImage() ? getString(R.string.file_deleted) : "");
