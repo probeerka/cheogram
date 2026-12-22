@@ -45,7 +45,6 @@ jobs:
           -Pandroid.injected.signing.key.alias=$KEY_ALIAS
           -Pandroid.injected.signing.key.password=$KEY_PASSWORD
           -PversionCode=$((42026 + ${{ github.run_number }}))
-          -PversionNameSuffix=+${{ env.BRANCH_LABEL }}.${{ github.run_number }}
           --no-daemon
 
       - name: Upload APK artifact
