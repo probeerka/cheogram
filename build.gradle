@@ -174,12 +174,10 @@ android {
 
     splits {
         abi {
-            def isBuildingBundle = gradle.startParameter.taskNames.any { it.toLowerCase().contains("bundle") }
-            universalApk true
-            enable !isBuildingBundle
+            enable true
             reset()
-            //noinspection ChromeOsAbiSupport
-            include project.ext.abiCodes.keySet() as String[]
+            include "armeabi-v7a"
+            universalApk false
         }
     }
 
