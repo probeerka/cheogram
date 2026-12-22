@@ -70,6 +70,7 @@ import android.widget.CheckBox;
 import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.PopupWindow;
+import android.widget.TextView;
 import android.widget.TextView.OnEditorActionListener;
 import android.widget.Toast;
 
@@ -317,6 +318,7 @@ public class ConversationFragment extends XmppFragment
                 }
             };
     private Toast messageLoaderToast;
+    private MessageReplySwipeCallback replySwipeCallback;
     private boolean reInitRequiredOnStart = true;
     private int identiconWidth = -1;
     private File savingAsSticker = null;
@@ -1584,13 +1586,14 @@ public class ConversationFragment extends XmppFragment
             conversation.setUserSelectedThread(true);
         });
 
-        messageListAdapter.setReplySwipeCallback(
+        this.replySwipeCallback =
                 new MessageReplySwipeCallback(
                         requireContext(),
                         binding.messagesView,
                         messageListAdapter,
                         this::isReplySwipeEnabled,
-                        this::setupReply));
+                        this::setupReply);
+        messageListAdapter.setReplySwipeCallback(this.replySwipeCallback);
 
         binding.threadIdenticonLayout.setOnClickListener(v -> {
             boolean wasLocked = conversation.getLockThread();
@@ -1837,6 +1840,35 @@ public class ConversationFragment extends XmppFragment
         conversation.setUserSelectedThread(true);
         if (!forkNullThread(message)) newThread();
         setupReply(message);
+    }
+
+    /**
+     * Telegram-style partial quoting: instead of quoting the whole body, put the tapped
+     * message into text selection mode with the word under the original tap pre-selected;
+     * the user then adjusts the selection and quotes it from the selection action mode.
+     */
+    private void startQuoteSelection(final Message message) {
+        if (this.binding == null || this.replySwipeCallback == null || message == null) {
+            return;
+        }
+        final int position;
+        synchronized (this.messageList) {
+            position = getIndexOf(message.getUuid(), this.messageList);
+        }
+        final int first = binding.messagesView.getFirstVisiblePosition();
+        final int last = first + binding.messagesView.getChildCount() - 1;
+        if (position < first || position > last) {
+            // the message scrolled away while the menu was open; there is no view to select in
+            return;
+        }
+        final View view = ListViewUtils.getViewByPosition(position, binding.messagesView);
+        final TextView messageBody =
+                view == null ? null : (TextView) view.findViewById(R.id.message_body);
+        if (messageBody == null) {
+            return;
+        }
+        messageListAdapter.startTextSelection(
+                messageBody, replySwipeCallback.getDownRawX(), replySwipeCallback.getDownRawY());
     }
 
     private boolean forkNullThread(Message message) {
@@ -2419,7 +2451,7 @@ public class ConversationFragment extends XmppFragment
                 ShareUtil.copyToClipboard(requireXmppActivity(), selectedMessage);
                 return true;
             case R.id.quote_message:
-                quoteMessage(selectedMessage);
+                startQuoteSelection(selectedMessage);
                 return true;
             case R.id.send_again:
                 resendMessage(selectedMessage, false);
@@ -2499,7 +2531,7 @@ public class ConversationFragment extends XmppFragment
                 addReaction(selectedMessage);
                 return true;
             case R.id.action_reply:
-                setupReply(selectedMessage);
+                quoteMessage(selectedMessage);
                 return true;
             default:
                 return onOptionsItemSelected(item);

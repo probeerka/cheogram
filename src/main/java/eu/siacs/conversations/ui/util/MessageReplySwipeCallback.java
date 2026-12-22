@@ -106,6 +106,14 @@ public class MessageReplySwipeCallback implements View.OnTouchListener {
         this.active = isEligible(messageFor(view));
     }
 
+    public float getDownRawX() {
+        return downX;
+    }
+
+    public float getDownRawY() {
+        return downY;
+    }
+
     private void move(final View view, final MotionEvent event) {
         if (!active) {
             return;
@@ -122,6 +130,10 @@ public class MessageReplySwipeCallback implements View.OnTouchListener {
             if (horizontal) {
                 // don’t open the context menu mid-swipe
                 view.cancelLongPress();
+                // without this the ViewPager (chat <-> commands pages) intercepts
+                // the horizontal drag after touchSlop and cancels the gesture on
+                // the bubble, turning the reply swipe into a brief jitter
+                view.getParent().requestDisallowInterceptTouchEvent(true);
             } else {
                 this.active = false;
                 return;
@@ -175,6 +187,7 @@ public class MessageReplySwipeCallback implements View.OnTouchListener {
         this.decided = false;
         this.horizontal = false;
         this.triggered = false;
+        view.getParent().requestDisallowInterceptTouchEvent(false);
         if (view.getTranslationX() != 0) {
             view.animate().translationX(0).setDuration(150).start();
         }

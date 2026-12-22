@@ -12,6 +12,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.AsyncTask;
 import android.os.Build;
+import android.os.SystemClock;
 import android.preference.PreferenceManager;
 import android.text.Editable;
 import android.text.Spanned;
@@ -36,6 +37,7 @@ import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.ArrayAdapter;
@@ -323,6 +325,34 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         if (this.onSelectionChanged != null) {
             this.onSelectionChanged.onSelectionChanged();
         }
+    }
+
+    /**
+     * Puts the given message body into text selection mode and pre-selects the word under
+     * the last tap (rawX/rawY), Telegram style. A synthetic long press at that point lets
+     * the TextView select the word and start the selection ActionMode (which carries the
+     * quote item) through the platform's own code path.
+     */
+    public void startTextSelection(final TextView messageBody, final float rawX, final float rawY) {
+        if (messageBody == null || messageBody.getLayout() == null) {
+            return;
+        }
+        textSelectionActive = true;
+        messageBody.setTextIsSelectable(true);
+        final int[] location = new int[2];
+        messageBody.getLocationOnScreen(location);
+        final float x = rawX - location[0];
+        final float y = rawY - location[1];
+        final long down = SystemClock.uptimeMillis();
+        messageBody.dispatchTouchEvent(
+                MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0));
+        messageBody.postDelayed(
+                () -> {
+                    final long up = SystemClock.uptimeMillis();
+                    messageBody.dispatchTouchEvent(
+                            MotionEvent.obtain(up, up, MotionEvent.ACTION_UP, x, y, 0));
+                },
+                ViewConfiguration.getLongPressTimeout() + 100);
     }
 
     @Override
