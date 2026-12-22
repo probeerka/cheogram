@@ -52,6 +52,9 @@ public class MessageUtils {
      * (OMEMO failed / not for this device) must never end up in quotes or fallbacks.
      */
     public static boolean isQuoteableEncryption(final Message message) {
+        if (message == null) {
+            return false;
+        }
         final int encryption = message.getEncryption();
         return encryption == Message.ENCRYPTION_NONE
                 || encryption == Message.ENCRYPTION_DECRYPTED
