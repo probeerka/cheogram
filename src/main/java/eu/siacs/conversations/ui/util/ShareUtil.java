@@ -81,9 +81,13 @@ public class ShareUtil {
             final var fp = message.getFileParams();
             final var name = fp == null ? null : fp.getName();
             final var displayName = name == null ? file.getName() : name;
+            final var uri =
+                    FileBackend.getUriForFile(activity, file, displayName)
+                            .buildUpon()
+                            .appendQueryParameter("uuid", message.getUuid())
+                            .build();
             try {
-                shareIntent.putExtra(
-                        Intent.EXTRA_STREAM, FileBackend.getUriForFile(activity, file, displayName));
+                shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
             } catch (SecurityException e) {
                 Toast.makeText(
                                 activity,

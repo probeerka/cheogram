@@ -182,8 +182,6 @@ public class Message extends AbstractEntity
     private Set<ReadByMarker> readByMarkers = new CopyOnWriteArraySet<>();
     protected Message mInReplyTo = null;
     private Collection<Reaction> reactions = Collections.emptyList();
-    private String replyToId = null;
-    private Jid replyToJid = null;
 
     private Boolean isGeoUri = null;
     private Uri wholeIsKnownURI = null;
@@ -1098,6 +1096,10 @@ public class Message extends AbstractEntity
 
     public boolean isOOb() {
         return oob || getFileParams().url != null;
+    }
+
+    public void setOob(boolean oob) {
+        this.oob = oob;
     }
 
     public Collection<Reaction> getReactions() {

@@ -23,10 +23,14 @@ public class ViewUtil {
         // TODO: accept displayName
         File file = new File(attachment.getUri().getPath());
         final String mime = attachment.getMime() == null ? "*/*" : attachment.getMime();
-        view(context, file, mime, file.getName());
+        view(context, file, mime, file.getName(), null);
     }
 
     public static void view (Context context, DownloadableFile file, final String displayName) {
+        view(context, file, displayName, null);
+    }
+
+    public static void view (Context context, DownloadableFile file, final String displayName, final String uuid) {
         if (!file.exists()) {
             Toast.makeText(context, R.string.file_deleted, Toast.LENGTH_SHORT).show();
             return;
@@ -35,15 +39,21 @@ public class ViewUtil {
         if (mime == null) {
             mime = "*/*";
         }
-        view(context, file, mime, displayName);
+        view(context, file, mime, displayName, uuid);
     }
 
-    private static void view(Context context, File file, String mime, final String displayName) {
+    private static void view(Context context, File file, String mime, final String displayName, final String uuid) {
         Log.d(Config.LOGTAG,"viewing "+file.getAbsolutePath()+" "+mime);
         final Intent openIntent = new Intent(Intent.ACTION_VIEW);
         final Uri uri;
         try {
-            uri = FileBackend.getUriForFile(context, file, displayName);
+            final var builder = FileBackend.getUriForFile(context, file, displayName).buildUpon();
+            if (uuid != null) {
+                // allows Conversations/Cheogram to detect the file as its own when the
+                // URI comes back in through the share sheet and reuse the storage location
+                builder.appendQueryParameter("uuid", uuid);
+            }
+            uri = builder.build();
         } catch (SecurityException e) {
             Log.d(Config.LOGTAG, "No permission to access " + file.getAbsolutePath(), e);
             Toast.makeText(context, context.getString(R.string.no_permission_to_access_x, file.getAbsolutePath()), Toast.LENGTH_SHORT).show();

@@ -41,6 +41,7 @@ import android.provider.MediaStore;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.style.ImageSpan;
 import android.util.DisplayMetrics;
@@ -563,7 +564,6 @@ public class ConversationFragment extends XmppFragment
                 }
             };
     private Message selectedMessage;
-    private Message replyToMessage = null;
     private final OnClickListener mEnableAccountListener =
             new OnClickListener() {
                 @Override
@@ -1124,10 +1124,6 @@ public class ConversationFragment extends XmppFragment
                 message.addPayload(new Element("attention", "urn:xmpp:attention:0"));
             }
             Message.configurePrivateMessage(message);
-            if (this.replyToMessage != null) {
-                message.setReplyToId(this.replyToMessage.getMessageId());
-                message.setReplyToJid(replyToJid(this.replyToMessage));
-            }
         } else {
             message = conversation.getCorrectingMessage();
             if (hasSubject) message.setSubject(binding.textinputSubject.getText().toString());
@@ -1563,14 +1559,6 @@ public class ConversationFragment extends XmppFragment
         messageListAdapter.setOnInlineImageLongClicked(this);
         messageListAdapter.setConversationFragment(this);
         messageListAdapter.setOnQuoteListener(this);
-        messageListAdapter.setOnReplyClicked(this);
-        messageListAdapter.setReplySwipeCallback(
-                new MessageReplySwipeCallback(
-                        requireContext(),
-                        binding.messagesView,
-                        messageListAdapter,
-                        this::isReplySwipeEnabled,
-                        this::setupReply));
         messageListAdapter.setOnSelectionChanged(this::updateSelectionModeUi);
         binding.messagesView.setAdapter(messageListAdapter);
 
@@ -1867,10 +1855,12 @@ public class ConversationFragment extends XmppFragment
 
     private boolean isReplySwipeEnabled() {
         final Conversation c = this.conversation;
-        // read-only conversations (e.g. not participating in a group chat) can not reply
+        // read-only conversations (e.g. not participating in a group chat) can not reply;
+        // while messages are selected the swipe would fight with the tap-to-toggle
         return c != null
                 && (c.getMode() == Conversational.MODE_SINGLE
-                        || c.getMucOptions().participating());
+                        || c.getMucOptions().participating())
+                && !messageListAdapter.isInSelectionMode();
     }
 
     private void setupReply(Message message) {
@@ -2031,74 +2021,6 @@ public class ConversationFragment extends XmppFragment
         quoteText(text);
     }
 
-    private void setupReply(final Message message) {
-        if (message == null || message.getType() == Message.TYPE_STATUS) {
-            return;
-        }
-        this.replyToMessage = message;
-        binding.replyAuthor.setText(UIHelper.getMessageDisplayName(message));
-        binding.replyBody.setText(replyPreviewText(message));
-        binding.replyPreview.setVisibility(View.VISIBLE);
-        binding.textInput.requestFocus();
-        final InputMethodManager inputMethodManager =
-                (InputMethodManager)
-                        requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (inputMethodManager != null) {
-            inputMethodManager.showSoftInput(
-                    binding.textInput, InputMethodManager.SHOW_IMPLICIT);
-        }
-    }
-
-    private void clearReply() {
-        this.replyToMessage = null;
-        if (this.binding != null) {
-            this.binding.replyPreview.setVisibility(View.GONE);
-        }
-    }
-
-    private String replyPreviewText(final Message message) {
-        if (message.isDeleted()) {
-            return message.isFileOrImage() ? getString(R.string.file_deleted) : "";
-        }
-        if (message.isFileOrImage()) {
-            return UIHelper.getFileDescriptionString(requireContext(), message);
-        }
-        if (!MessageUtils.isQuoteableEncryption(message)) {
-            // do not display ciphertext or decryption placeholders in the reply preview
-            return getString(R.string.encrypted_message);
-        }
-        return Strings.nullToEmpty(message.getBody());
-    }
-
-    private Jid replyToJid(final Message original) {
-        final Conversation conversation = (Conversation) original.getConversation();
-        if (conversation.getMode() == Conversation.MODE_MULTI) {
-            if (original.getStatus() == Message.STATUS_RECEIVED) {
-                // occupant JID of the author of the original message (XEP-0461)
-                return original.getCounterpart();
-            }
-            final var self = conversation.getMucOptions().getSelf();
-            return self.getFullJid();
-        }
-        if (original.getStatus() == Message.STATUS_RECEIVED) {
-            return original.getCounterpart() == null
-                    ? null
-                    : original.getCounterpart().asBareJid();
-        }
-        // replying to one of our own messages in a 1:1 chat
-        return conversation.getAccount().getJid().asBareJid();
-    }
-
-    private boolean isReplySwipeEnabled() {
-        final Conversation c = this.conversation;
-        // read-only conversations (e.g. not participating in a group chat) can not reply;
-        // while messages are selected the swipe would fight with the tap-to-toggle
-        return c != null
-                && (c.getMode() == Conversational.MODE_SINGLE
-                        || c.getMucOptions().participating())
-                && !messageListAdapter.isInSelectionMode();
-    }
-
     private void updateSelectionModeUi() {
         if (this.binding == null) {
             return;
@@ -2180,22 +2102,6 @@ public class ConversationFragment extends XmppFragment
             }
             requireXmppActivity().xmppConnectionService.sendMessage(forwarded);
         }
-    }
-
-    @Override
-    public void onReplyClicked(final Message original) {
-        if (this.binding == null) {
-            return;
-        }
-        final int position;
-        synchronized (this.messageList) {
-            position = getIndexOf(original.getUuid(), this.messageList);
-        }
-        if (position < 0) {
-            return;
-        }
-        binding.messagesView.smoothScrollToPosition(position);
-        messageListAdapter.highlightMessage(original.getUuid());
     }
 
     @Override
@@ -3384,7 +3290,7 @@ public class ConversationFragment extends XmppFragment
             final var fp = message.getFileParams();
             final var name = fp == null ? null : fp.getName();
             final var displayName = name == null ? file.getName() : name;
-            ViewUtil.view(requireXmppActivity(), file, displayName);
+            ViewUtil.view(requireXmppActivity(), file, displayName, message.getUuid());
         }
     }
 

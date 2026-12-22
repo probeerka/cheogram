@@ -66,7 +66,6 @@ import com.cheogram.android.BobTransfer;
 import com.cheogram.android.EmojiSearch;
 import com.cheogram.android.GetThumbnailForCid;
 import com.cheogram.android.MessageTextActionModeCallback;
-import com.cheogram.android.SwipeDetector;
 import com.cheogram.android.Util;
 import com.cheogram.android.WebxdcPage;
 import com.cheogram.android.WebxdcUpdate;
@@ -2153,7 +2152,7 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         final var fp = message.getFileParams();
         final var name = fp == null ? null : fp.getName();
         final var displayName = name == null ? file.getName() : name;
-        ViewUtil.view(activity, file, displayName);
+        ViewUtil.view(activity, file, displayName, message.getUuid());
     }
 
     private void showLocation(Message message) {
@@ -2478,10 +2477,6 @@ public class MessageAdapter extends ArrayAdapter<Message> {
             return this.binding.selectionIndicator;
         }
 
-        protected TextView encryption() {
-            return this.binding.messageEncryption;
-        }
-
         @Override
         protected GithubIdenticonView threadIdenticon() {
             return this.binding.threadIdenticon;
@@ -2595,11 +2590,6 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         @Override
         protected ImageView selectionIndicator() {
             return this.binding.selectionIndicator;
-        }
-
-        @Override
-        protected ImageView contactPicture() {
-            return this.binding.messagePhoto;
         }
 
         @Override

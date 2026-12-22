@@ -87,13 +87,6 @@ import im.conversations.android.xmpp.model.reactions.Reactions;
 import im.conversations.android.xmpp.model.receipts.Request;
 import im.conversations.android.xmpp.model.retraction.Retract;
 import im.conversations.android.xmpp.model.unique.StanzaId;
-import java.text.SimpleDateFormat;
-import java.util.Arrays;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
-import java.util.function.Consumer;
 
 public class MessageParser extends AbstractParser
         implements Consumer<im.conversations.android.xmpp.model.stanza.Message> {
@@ -661,17 +654,12 @@ public class MessageParser extends AbstractParser
                 }
             }
         }
+
         if (reactions == null && (body != null
                         || pgpEncrypted != null
                         || (axolotlEncrypted != null && axolotlEncrypted.hasChild("payload"))
                         || !attachments.isEmpty() || html != null || (packet.hasChild("subject") && packet.hasChild("thread")))
                 && !isMucStatusMessage) {
-            final boolean conversationIsProbablyMuc =
-                    isTypeGroupChat
-                            || mucUserElement != null
-                            || connection
-                                    .getMucServersWithholdAccount()
-                                    .contains(counterpart.getDomain());
             final Conversation conversation =
                     mXmppConnectionService.findOrCreateConversation(
                             account,
@@ -823,22 +811,6 @@ public class MessageParser extends AbstractParser
             message.setRemoteMsgId(remoteMsgId);
             message.setServerMsgId(serverMsgId);
             message.setCarbon(isCarbon);
-            final var reply = packet.getExtension(Reply.class);
-            if (reply != null) {
-                message.setReplyToId(reply.getId());
-                final var replyTo = reply.getTo();
-                if (replyTo != null) {
-                    try {
-                        message.setReplyToJid(Jid.of(replyTo));
-                    } catch (final IllegalArgumentException e) {
-                        Log.e(
-                                Config.LOGTAG,
-                                account.getJid().asBareJid()
-                                        + ": encountered invalid reply-to JID "
-                                        + replyTo);
-                    }
-                }
-            }
             message.setTime(timestamp);
             if (!attachments.isEmpty()) {
                 message.setFileParams(attachments.iterator().next());
