@@ -56,3 +56,31 @@ jobs:
         with:
           name: cheogram-free-release-apk-${{ env.BRANCH_LABEL }}-${{ github.run_number }}
           path: build/outputs/apk/cheogramFree/release/*.apk
+          
+      - name: Prepare APK filename & target repo
+        id: deploy_prep
+        run: |
+          # Определяем целевой репозиторий: main/master -> apps, остальные ветки -> snapshots
+          if [[ "${GITHUB_REF_NAME}" == "main" || "${GITHUB_REF_NAME}" == "master" ]]; then
+            echo "target_repo=apps" >> $GITHUB_OUTPUT
+          else
+            echo "target_repo=snapshots" >> $GITHUB_OUTPUT
+          fi
+
+          # Переименовываем APK, чтобы в имени файла сразу была видна ветка и номер сборки
+          mkdir -p dist
+          CLEAN_BRANCH="${GITHUB_REF_NAME#feature/}"
+          SAFE_BRANCH=$(echo "$CLEAN_BRANCH" | tr '/' '-')
+          SRC_APK=$(ls build/outputs/apk/cheogramFree/release/*.apk | head -n 1)
+          cp "$SRC_APK" "dist/cheogram-${SAFE_BRANCH}-b${GITHUB_RUN_NUMBER}.apk"
+
+      - name: Upload APK to VPS via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.FDROID_HOST }}
+          username: ${{ secrets.FDROID_USER }}
+          key: ${{ secrets.FDROID_SSH_KEY }}
+          source: "dist/*.apk"
+          target: "/data/fdroid/updates/${{ steps.deploy_prep.outputs.target_repo }}/"
+          strip_components: 1
+          
