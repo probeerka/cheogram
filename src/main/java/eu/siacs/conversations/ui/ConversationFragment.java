@@ -1086,7 +1086,7 @@ public class ConversationFragment extends XmppFragment
                     messageSent();
                     return;
                 } else {
-                    message = conversation.getReplyTo().reply();
+                    message = conversation.getReplyTo().reply(conversation.getPartialQuote());
                     message.appendBody(body);
                 }
                 message.setEncryption(conversation.getNextEncryption());
@@ -1843,32 +1843,15 @@ public class ConversationFragment extends XmppFragment
     }
 
     /**
-     * Telegram-style partial quoting: instead of quoting the whole body, put the tapped
-     * message into text selection mode with the word under the original tap pre-selected;
-     * the user then adjusts the selection and quotes it from the selection action mode.
+     * Telegram-style partial quoting bridge: make message bodies natively selectable so
+     * the user can long-press the text to select a fragment and quote it from the
+     * selection action mode.
      */
     private void startQuoteSelection(final Message message) {
-        if (this.binding == null || this.replySwipeCallback == null || message == null) {
+        if (this.binding == null || message == null) {
             return;
         }
-        final int position;
-        synchronized (this.messageList) {
-            position = getIndexOf(message.getUuid(), this.messageList);
-        }
-        final int first = binding.messagesView.getFirstVisiblePosition();
-        final int last = first + binding.messagesView.getChildCount() - 1;
-        if (position < first || position > last) {
-            // the message scrolled away while the menu was open; there is no view to select in
-            return;
-        }
-        final View view = ListViewUtils.getViewByPosition(position, binding.messagesView);
-        final TextView messageBody =
-                view == null ? null : (TextView) view.findViewById(R.id.message_body);
-        if (messageBody == null) {
-            return;
-        }
-        messageListAdapter.startTextSelection(
-                messageBody, replySwipeCallback.getDownRawX(), replySwipeCallback.getDownRawY());
+        messageListAdapter.enableTextSelection();
     }
 
     private boolean forkNullThread(Message message) {
@@ -1895,11 +1878,16 @@ public class ConversationFragment extends XmppFragment
     }
 
     private void setupReply(Message message) {
+        setupReply(message, null);
+    }
+
+    private void setupReply(Message message, String selectedQuote) {
         if (message != null) {
             final var correcting = conversation.getCorrectingMessage();
             if (correcting != null && correcting.getUuid().equals(message.getUuid())) return;
         }
         conversation.setReplyTo(message);
+        conversation.setPartialQuote(selectedQuote);
         if (message == null) {
             binding.contextPreview.setVisibility(View.GONE);
             binding.textsend.setBackgroundResource(R.drawable.textsend);
@@ -1907,7 +1895,10 @@ public class ConversationFragment extends XmppFragment
         }
 
         final SpannableStringBuilder body;
-        if (message.isDeleted()) {
+        if (selectedQuote != null) {
+            // partial quote: preview only the fragment the user selected
+            body = new SpannableStringBuilder(selectedQuote);
+        } else if (message.isDeleted()) {
             body = new SpannableStringBuilder(
                     message.isFileOrImage() ? getString(R.string.file_deleted) : "");
         } else if (!message.isFileOrImage()
@@ -2048,8 +2039,8 @@ public class ConversationFragment extends XmppFragment
     }
 
     @Override
-    public void onQuote(String text) {
-        quoteText(text);
+    public void onQuote(Message message, String selectedQuote) {
+        setupReply(message, selectedQuote);
     }
 
     private void updateSelectionModeUi() {

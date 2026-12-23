@@ -190,11 +190,6 @@ public class MessageAdapter extends ArrayAdapter<Message> {
     private View.OnTouchListener replySwipeCallback = null;
     private final Set<String> selectedMessageUuids = new HashSet<>();
     private boolean textSelectionActive = false;
-    // raw screen coordinates of the last ACTION_DOWN on a selectable message body;
-    // while the text is selectable the TextView consumes the touch stream so the
-    // reply swipe callback never sees it and can not provide the tap position
-    private float lastTextDownRawX = 0;
-    private float lastTextDownRawY = 0;
     private OnSelectionChanged onSelectionChanged = null;
     private BubbleDesign bubbleDesign = new BubbleDesign(false, false, false, true, true);
     private final boolean mForceNames;
@@ -333,31 +328,13 @@ public class MessageAdapter extends ArrayAdapter<Message> {
     }
 
     /**
-     * Puts the given message body into text selection mode and pre-selects the word under
-     * the last tap (rawX/rawY), Telegram style. A synthetic long press at that point lets
-     * the TextView select the word and start the selection ActionMode (which carries the
-     * quote item) through the platform's own code path.
+     * Makes message bodies natively selectable so the user can long-press to select a
+     * fragment and quote it from the selection action mode. Used as the bridge from the
+     * context menu "Quote" entry; the selection itself is driven by the platform.
      */
-    public void startTextSelection(final TextView messageBody, final float rawX, final float rawY) {
-        if (messageBody == null || messageBody.getLayout() == null) {
-            return;
-        }
+    public void enableTextSelection() {
         textSelectionActive = true;
-        messageBody.setTextIsSelectable(true);
-        final int[] location = new int[2];
-        messageBody.getLocationOnScreen(location);
-        final float x = rawX - location[0];
-        final float y = rawY - location[1];
-        final long down = SystemClock.uptimeMillis();
-        messageBody.dispatchTouchEvent(
-                MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0));
-        messageBody.postDelayed(
-                () -> {
-                    final long up = SystemClock.uptimeMillis();
-                    messageBody.dispatchTouchEvent(
-                            MotionEvent.obtain(up, up, MotionEvent.ACTION_UP, x, y, 0));
-                },
-                ViewConfiguration.getLongPressTimeout() + 100);
+        notifyDataSetChanged();
     }
 
     @Override
@@ -906,41 +883,15 @@ public class MessageAdapter extends ArrayAdapter<Message> {
                             toggleSelection(message);
                         }
                     });
-            // record the tap position: while the text is selectable the TextView
-            // consumes the gesture stream so the reply swipe callback attached to
-            // the bubble never sees it and can not provide the tap position
-            messageBody.setOnTouchListener(
-                    (v, event) -> {
-                        if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                            lastTextDownRawX = event.getRawX();
-                            lastTextDownRawY = event.getRawY();
-                        }
-                        return false;
-                    });
-            messageBody.setOnLongClickListener(
-                    v -> {
-                        if (isInSelectionMode()) {
-                            // a word selection is about to start; mark it as active
-                            // so the re-render triggered by leaving the multi
-                            // selection does not dismiss it again
-                            textSelectionActive = true;
-                            clearSelection();
-                            // kill the real gesture and drive the word selection
-                            // with a synthetic long press at the recorded
-                            // position; merely returning false would open the
-                            // context menu registered on the message list
-                            // instead of selecting the word
-                            v.dispatchTouchEvent(
-                                    MotionEvent.obtain(
-                                            0, 0, MotionEvent.ACTION_CANCEL, 0f, 0f, 0));
-                            startTextSelection(messageBody, lastTextDownRawX, lastTextDownRawY);
-                        }
-                        // consume the long press so the context menu registered on
-                        // the message list does not open; while a word selection
-                        // is already active the editor handles the gesture
-                        // through its own touch handling
-                        return true;
-                    });
+            // deliberately no long-click or touch listener here: a long press must
+            // reach the native text selection (the editor) instead of being consumed
+            // by us or opening the context menu registered on the message list
+            messageBody.setOnLongClickListener(null);
+            messageBody.setOnTouchListener(null);
+            // clear stale selection state before re-enabling; reusing a ViewHolder
+            // whose TextView was selectable before can otherwise throw
+            // IndexOutOfBoundsException inside the editor while scrolling
+            messageBody.setTextIsSelectable(false);
             messageBody.setTextIsSelectable(true);
         } else {
             // in normal mode the text is not selectable so taps and long presses
@@ -985,7 +936,7 @@ public class MessageAdapter extends ArrayAdapter<Message> {
                         if (item.getItemId() != R.id.action_quote_selection) {
                             return false;
                         }
-                        quoteSelection(messageBody);
+                        quoteSelection(messageBody, message);
                         mode.finish();
                         return true;
                     }
@@ -1001,8 +952,14 @@ public class MessageAdapter extends ArrayAdapter<Message> {
                 });
     }
 
-    private void quoteSelection(final TextView messageBody) {
+    private void quoteSelection(final TextView messageBody, final Message message) {
         if (mOnQuoteListener == null) {
+            return;
+        }
+        // never quote ciphertext, decryption placeholders or retracted messages
+        if (message == null
+                || message.isDeleted()
+                || !MessageUtils.isQuoteableEncryption(message)) {
             return;
         }
         final int start = messageBody.getSelectionStart();
@@ -1010,12 +967,14 @@ public class MessageAdapter extends ArrayAdapter<Message> {
         if (start < 0 || end < 0 || start == end) {
             return;
         }
-        final CharSequence selected =
+        final String selected =
                 messageBody
                         .getText()
-                        .subSequence(Math.min(start, end), Math.max(start, end));
+                        .subSequence(Math.min(start, end), Math.max(start, end))
+                        .toString()
+                        .trim();
         if (selected.length() > 0) {
-            mOnQuoteListener.onQuote(selected.toString());
+            mOnQuoteListener.onQuote(message, selected);
         }
     }
 
@@ -2253,7 +2212,7 @@ public class MessageAdapter extends ArrayAdapter<Message> {
     }
 
     public interface OnQuoteListener {
-        void onQuote(String text);
+        void onQuote(Message message, String selectedQuote);
     }
 
     public interface OnSelectionChanged {

@@ -475,10 +475,14 @@ public class Message extends AbstractEntity
     }
 
     public Message reply() {
+        return reply(null);
+    }
+
+    public Message reply(final String customQuote) {
         Message m = new Message(conversation, "", ENCRYPTION_NONE);
         m.setThread(getThread());
 
-        m.updateReplyTo(this, null);
+        m.updateReplyTo(this, null, customQuote);
         return m;
     }
 
@@ -490,6 +494,10 @@ public class Message extends AbstractEntity
     }
 
     public void updateReplyTo(final Message replyTo, Spanned body) {
+        updateReplyTo(replyTo, body, null);
+    }
+
+    public void updateReplyTo(final Message replyTo, Spanned body, final String customQuote) {
         clearReplyReact();
 
         if (body == null) body = new SpannableStringBuilder(getBody(true));
@@ -500,7 +508,9 @@ public class Message extends AbstractEntity
                         && !replyTo.isFileOrImage()
                         && MessageUtils.isQuoteableEncryption(replyTo);
         if (quotable) {
-            setBody(QuoteHelper.quote(MessageUtils.prepareQuote(replyTo)) + "\n\n");
+            final String quoteSource =
+                    customQuote != null ? customQuote : MessageUtils.prepareQuote(replyTo);
+            setBody(QuoteHelper.quote(quoteSource) + "\n\n");
         } else {
             setBody("");
         }
