@@ -190,6 +190,11 @@ public class MessageAdapter extends ArrayAdapter<Message> {
     private View.OnTouchListener replySwipeCallback = null;
     private final Set<String> selectedMessageUuids = new HashSet<>();
     private boolean textSelectionActive = false;
+    // raw screen coordinates of the last ACTION_DOWN on a selectable message body;
+    // while the text is selectable the TextView consumes the touch stream so the
+    // reply swipe callback never sees it and can not provide the tap position
+    private float lastTextDownRawX = 0;
+    private float lastTextDownRawY = 0;
     private OnSelectionChanged onSelectionChanged = null;
     private BubbleDesign bubbleDesign = new BubbleDesign(false, false, false, true, true);
     private final boolean mForceNames;
@@ -901,6 +906,17 @@ public class MessageAdapter extends ArrayAdapter<Message> {
                             toggleSelection(message);
                         }
                     });
+            // record the tap position: while the text is selectable the TextView
+            // consumes the gesture stream so the reply swipe callback attached to
+            // the bubble never sees it and can not provide the tap position
+            messageBody.setOnTouchListener(
+                    (v, event) -> {
+                        if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                            lastTextDownRawX = event.getRawX();
+                            lastTextDownRawY = event.getRawY();
+                        }
+                        return false;
+                    });
             messageBody.setOnLongClickListener(
                     v -> {
                         if (isInSelectionMode()) {
@@ -909,10 +925,21 @@ public class MessageAdapter extends ArrayAdapter<Message> {
                             // selection does not dismiss it again
                             textSelectionActive = true;
                             clearSelection();
+                            // kill the real gesture and drive the word selection
+                            // with a synthetic long press at the recorded
+                            // position; merely returning false would open the
+                            // context menu registered on the message list
+                            // instead of selecting the word
+                            v.dispatchTouchEvent(
+                                    MotionEvent.obtain(
+                                            0, 0, MotionEvent.ACTION_CANCEL, 0f, 0f, 0));
+                            startTextSelection(messageBody, lastTextDownRawX, lastTextDownRawY);
                         }
-                        // returning false lets the TextView start the native word
-                        // selection with the quote action mode
-                        return false;
+                        // consume the long press so the context menu registered on
+                        // the message list does not open; while a word selection
+                        // is already active the editor handles the gesture
+                        // through its own touch handling
+                        return true;
                     });
             messageBody.setTextIsSelectable(true);
         } else {

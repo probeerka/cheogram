@@ -2177,6 +2177,13 @@ public class ConversationFragment extends XmppFragment
             return;
         }
 
+        if (messageListAdapter.isInSelectionMode()) {
+            // while messages are selected a long press anywhere on an item is
+            // handled by the adapter (word selection / toggling); suppress the
+            // message options menu that the list would otherwise open
+            return;
+        }
+
         synchronized (this.messageList) {
             super.onCreateContextMenu(menu, v, menuInfo);
             AdapterView.AdapterContextMenuInfo acmi = (AdapterContextMenuInfo) menuInfo;
