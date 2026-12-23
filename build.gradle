@@ -165,6 +165,12 @@ android {
         if (project.hasProperty('versionNameSuffix')) {
             versionNameSuffix project.property('versionNameSuffix')
         }
+        // CI passes the branch name and build number so the about screen can
+        // identify the build; local builds fall back to placeholders
+        def gitBranch = project.hasProperty('GIT_BRANCH') ? project.property('GIT_BRANCH') : 'unknown'
+        buildConfigField "String", "GIT_BRANCH", "\"$gitBranch\""
+        def buildNumber = project.hasProperty('BUILD_NUMBER') ? project.property('BUILD_NUMBER').toInteger() : 0
+        buildConfigField "int", "BUILD_NUMBER", "$buildNumber"
         applicationId "eu.siacs.conversations"
         def appName = "Conversations"
         resValue "string", "app_name", appName

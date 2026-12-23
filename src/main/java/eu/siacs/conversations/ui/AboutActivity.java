@@ -7,6 +7,7 @@ import android.text.SpannableString;
 import android.text.method.LinkMovementMethod;
 import androidx.databinding.DataBindingUtil;
 import de.gultsch.common.Linkify;
+import eu.siacs.conversations.BuildConfig;
 import eu.siacs.conversations.R;
 import eu.siacs.conversations.databinding.ActivityAboutBinding;
 import eu.siacs.conversations.ui.text.FixedURLSpan;
@@ -19,7 +20,17 @@ public class AboutActivity extends ActionBarActivity {
 
         final ActivityAboutBinding binding =
                 DataBindingUtil.setContentView(this, R.layout.activity_about);
-        final var text = new SpannableString(getString(R.string.pref_about_message));
+        final var aboutMessage = new StringBuilder(getString(R.string.pref_about_message));
+        // CI builds carry the branch name and build number; local builds (build
+        // number 0) have nothing meaningful to show
+        if (BuildConfig.BUILD_NUMBER > 0) {
+            aboutMessage
+                    .append("\n\nBranch: ")
+                    .append(BuildConfig.GIT_BRANCH)
+                    .append("\nBuild: #")
+                    .append(BuildConfig.BUILD_NUMBER);
+        }
+        final var text = new SpannableString(aboutMessage.toString());
         Linkify.addLinks(text);
         FixedURLSpan.fix(text);
         binding.about.setText(text);
