@@ -78,6 +78,7 @@ jobs:
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.FDROID_HOST }}
+          port: ${{ secrets.PORT }}
           username: ${{ secrets.FDROID_USER }}
           key: ${{ secrets.FDROID_SSH_KEY }}
           source: "dist/*.apk"
