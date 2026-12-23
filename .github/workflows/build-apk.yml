@@ -93,5 +93,5 @@ jobs:
           username: ${{ secrets.FDROID_USER }}
           key: ${{ secrets.FDROID_SSH_KEY }}
           source: "dist/*.apk"
-          target: "/data/fdroid/updates/${{ needs.build.outputs.target_repo }}/"
+          target: "/data/fdroid/updates/"
           strip_components: 1
