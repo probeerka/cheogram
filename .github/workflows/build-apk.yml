@@ -8,8 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    outputs:
-      target_repo: ${{ steps.deploy_prep.outputs.target_repo }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,12 +56,6 @@ jobs:
       - name: Prepare APK filename & target repo
         id: deploy_prep
         run: |
-          if [[ "${GITHUB_REF_NAME}" == "main" || "${GITHUB_REF_NAME}" == "master" ]]; then
-            echo "target_repo=apps" >> $GITHUB_OUTPUT
-          else
-            echo "target_repo=snapshots" >> $GITHUB_OUTPUT
-          fi
-
           mkdir -p dist
           SRC_APK=$(ls build/outputs/apk/cheogramFree/release/*.apk | head -n 1)
           cp "$SRC_APK" "dist/cheogram-${{ env.BRANCH_LABEL }}-b${{ github.run_number }}.apk"
