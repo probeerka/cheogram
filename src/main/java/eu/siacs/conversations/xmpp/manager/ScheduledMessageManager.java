@@ -184,7 +184,7 @@ public class ScheduledMessageManager extends AbstractManager {
                             return null;
                         },
                         MoreExecutors.directExecutor());
-        return Futures.catching(
+        return Futures.catchingAsync(
                 future,
                 IqErrorException.class,
                 throwable -> {
@@ -271,7 +271,7 @@ public class ScheduledMessageManager extends AbstractManager {
                             return serverId;
                         },
                         MoreExecutors.directExecutor());
-        return Futures.catching(
+        return Futures.catchingAsync(
                 future,
                 IqErrorException.class,
                 throwable -> {
