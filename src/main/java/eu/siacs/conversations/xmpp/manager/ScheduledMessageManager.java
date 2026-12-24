@@ -176,7 +176,7 @@ public class ScheduledMessageManager extends AbstractManager {
         iq.setFrom(getAccount().getJid());
         final var cancel = iq.addExtension(new CancelScheduled());
         cancel.setId(serverId);
-        final var future =
+        final ListenableFuture<Void> future =
                 Futures.transform(
                         connection.sendIqPacket(iq),
                         response -> {
@@ -184,7 +184,7 @@ public class ScheduledMessageManager extends AbstractManager {
                             return null;
                         },
                         MoreExecutors.directExecutor());
-        return Futures.catchingAsync(
+        return Futures.<Void>catchingAsync(
                 future,
                 IqErrorException.class,
                 throwable -> {
@@ -196,9 +196,9 @@ public class ScheduledMessageManager extends AbstractManager {
                                         + serverId
                                         + " already delivered");
                         forgetPreview(serverId);
-                        return Futures.immediateFuture(null);
+                        return Futures.<Void>immediateFuture(null);
                     }
-                    return Futures.immediateFailedFuture(mapError(throwable));
+                    return Futures.<Void>immediateFailedFuture(mapError(throwable));
                 },
                 MoreExecutors.directExecutor());
     }
