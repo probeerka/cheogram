@@ -139,6 +139,14 @@ public class ScheduledMessageManager extends AbstractManager {
                     new ScheduledException(
                             ErrorType.BAD_REQUEST, "delivery time is too far in the future"));
         }
+        // Mirror what XmppConnectionService.sendMessage does before generating a packet: the
+        // server rejects a stored <message> without a usable 'to' attribute
+        if (message.getCounterpart() == null
+                && !message.isPrivateMessage()
+                && message.getConversation() instanceof Conversation conversation
+                && conversation.getAddress() != null) {
+            message.setCounterpart(conversation.getAddress().asBareJid());
+        }
         // Cache the full plaintext locally: server previews are truncated and editing
         // requires re-sending the original content
         cachePreview(message.getUuid(), message.getRawBody(), message.getEncryption());
@@ -165,22 +173,28 @@ public class ScheduledMessageManager extends AbstractManager {
         return Futures.transform(
                 connection.sendIqPacket(iq),
                 response -> {
-                    final var entries = new ArrayList<ScheduledEntry>();
                     final var queryResponse = response.getExtension(ScheduledQuery.class);
-                    if (queryResponse != null) {
-                        for (final var item : queryResponse.getExtensions(ScheduledItem.class)) {
-                            entries.add(toEntry(item));
-                        }
+                    if (queryResponse == null) {
+                        // A well-formed reply always carries the <query/> element, even when
+                        // nothing is scheduled; its absence means the response was not parsed
+                        // as expected, so surface it instead of showing an empty list
+                        Log.e(
+                                Config.LOGTAG,
+                                getAccount().getJid().asBareJid()
+                                        + ": scheduled messages query response contained no query element");
+                        throw new IllegalStateException(
+                                "server response contained no query element");
+                    }
+                    final var entries = new ArrayList<ScheduledEntry>();
+                    for (final var item : queryResponse.getExtensions(ScheduledItem.class)) {
+                        entries.add(toEntry(item));
                     }
                     Log.d(
                             Config.LOGTAG,
                             getAccount().getJid().asBareJid()
                                     + ": scheduled messages query returned "
                                     + entries.size()
-                                    + " item(s)"
-                                    + (queryResponse == null
-                                            ? ", no query element in response"
-                                            : ""));
+                                    + " item(s)");
                     return entries;
                 },
                 MoreExecutors.directExecutor());
@@ -285,6 +299,26 @@ public class ScheduledMessageManager extends AbstractManager {
             final im.conversations.android.xmpp.model.stanza.Message packet,
             final long deliverAtUnixSec,
             final int attempt) {
+        final var recipient = packet.getTo();
+        if (recipient == null) {
+            return Futures.immediateFailedFuture(
+                    new ScheduledException(
+                            ErrorType.BAD_REQUEST, "generated message has no recipient"));
+        }
+        Log.d(
+                Config.LOGTAG,
+                getAccount().getJid().asBareJid()
+                        + ": scheduling message id="
+                        + packet.getId()
+                        + " to="
+                        + recipient
+                        + " type="
+                        + packet.getType()
+                        + " deliver_at="
+                        + deliverAtUnixSec
+                        + " (attempt "
+                        + attempt
+                        + ")");
         final var iq = new Iq(Iq.Type.SET);
         iq.setTo(getAccount().getJid().asBareJid());
         iq.setFrom(getAccount().getJid());
