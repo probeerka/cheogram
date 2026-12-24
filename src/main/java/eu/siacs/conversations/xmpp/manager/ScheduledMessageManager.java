@@ -12,6 +12,7 @@ import com.google.common.util.concurrent.SettableFuture;
 import eu.siacs.conversations.Config;
 import eu.siacs.conversations.crypto.PgpEngine;
 import eu.siacs.conversations.crypto.axolotl.XmppAxolotlMessage;
+import eu.siacs.conversations.entities.Conversation;
 import eu.siacs.conversations.entities.Message;
 import eu.siacs.conversations.services.XmppConnectionService;
 import eu.siacs.conversations.xml.Namespace;
@@ -36,9 +37,10 @@ import java.util.concurrent.Executors;
  *
  * <p>Schedules messages for server-side delivery by embedding a fully generated (and possibly
  * encrypted) {@code <message/>} stanza into a {@code <schedule/>} IQ addressed to the account's
- * bare JID. The message itself is never written to the socket directly and is not stored in the
- * local conversation history; only a plaintext preview of encrypted messages is kept locally so
- * that the list dialog can show something more useful than "[Encrypted OMEMO]".
+ * bare JID. The message is never written to the socket directly. Once the server confirms it,
+ * a copy is kept in the sender's conversation history and the full plaintext plus encryption
+ * setting are cached locally, so the list dialog can offer editing and show more than
+ * "[Encrypted OMEMO]".
  */
 public class ScheduledMessageManager extends AbstractManager {
 
@@ -212,7 +214,12 @@ public class ScheduledMessageManager extends AbstractManager {
         cancel.setId(serverId);
         final var future =
                 Futures.transform(
-                        connection.sendIqPacket(iq), response -> true, MoreExecutors.directExecutor());
+                        connection.sendIqPacket(iq),
+                        response -> {
+                            removeLocalCopy(serverId);
+                            return true;
+                        },
+                        MoreExecutors.directExecutor());
         return Futures.<Boolean, IqErrorException>catchingAsync(
                 future,
                 IqErrorException.class,
@@ -296,6 +303,7 @@ public class ScheduledMessageManager extends AbstractManager {
                                         "server did not return a schedule id");
                             }
                             rememberServerId(message, serverId);
+                            saveToLocalHistory(message, serverId, deliverAtUnixSec);
                             return serverId;
                         },
                         MoreExecutors.directExecutor());
@@ -384,6 +392,50 @@ public class ScheduledMessageManager extends AbstractManager {
                 .putString(PREVIEW_KEY_PREFIX + key, plaintext)
                 .putInt(ENCRYPTION_KEY_PREFIX + key, encryption)
                 .apply();
+    }
+
+    /**
+     * Keeps a copy of the successfully scheduled message in the sender's conversation history.
+     *
+     * <p>{@code STATUS_SEND} is deliberate: {@code STATUS_WAITING} would be re-sent directly on
+     * reconnect and {@code STATUS_UNSEND} is promoted to waiting when a conversation is restored,
+     * either of which would deliver the message a second time behind the server's back.
+     */
+    private void saveToLocalHistory(
+            final Message message, final String serverId, final long deliverAtUnixSec) {
+        if (!(message.getConversation() instanceof Conversation conversation)) {
+            return;
+        }
+        message.setTime(deliverAtUnixSec * 1000L);
+        message.setStatus(Message.STATUS_SEND);
+        conversation.add(message);
+        getDatabase().createMessage(message);
+        context.updateConversationUi();
+        Log.d(
+                Config.LOGTAG,
+                getAccount().getJid().asBareJid()
+                        + ": saved scheduled message "
+                        + serverId
+                        + " to conversation history");
+    }
+
+    /** Drops the local history copy created by {@link #saveToLocalHistory}, if present. */
+    private void removeLocalCopy(final String serverId) {
+        for (final Conversation conversation : context.getConversations()) {
+            final Message local = conversation.findMessageWithUuid(serverId);
+            if (local != null) {
+                conversation.remove(local);
+                if (getDatabase().deleteMessage(local.getUuid())) {
+                    Log.d(
+                            Config.LOGTAG,
+                            getAccount().getJid().asBareJid()
+                                    + ": removed local copy of cancelled scheduled message "
+                                    + serverId);
+                }
+                context.updateConversationUi();
+                return;
+            }
+        }
     }
 
     private void rememberServerId(final Message message, final String serverId) {
