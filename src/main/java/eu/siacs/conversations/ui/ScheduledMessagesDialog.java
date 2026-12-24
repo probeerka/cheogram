@@ -26,8 +26,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Dialog listing the messages this account has scheduled on the server for the given
- * conversation, with the ability to cancel each of them.
+ * Dialog listing the messages this account has scheduled on the server (across all
+ * conversations), with the ability to cancel each of them.
  */
 public class ScheduledMessagesDialog {
 
@@ -56,8 +56,8 @@ public class ScheduledMessagesDialog {
                         .create();
         dialog.show();
 
-        final var future =
-                manager.queryScheduledMessages(conversation.getAddress().asBareJid());
+        // List everything scheduled for the whole account; each row shows its recipient
+        final var future = manager.queryScheduledMessages(null);
         Futures.addCallback(
                 future,
                 new FutureCallback<List<ScheduledEntry>>() {
@@ -69,7 +69,8 @@ public class ScheduledMessagesDialog {
                     @Override
                     public void onFailure(final Throwable throwable) {
                         progress.setVisibility(View.GONE);
-                        toastError(activity, throwable, R.string.scheduled_load_failed);
+                        empty.setText(stringResFor(throwable, R.string.scheduled_load_failed));
+                        empty.setVisibility(View.VISIBLE);
                     }
                 },
                 ContextCompat.getMainExecutor(activity));
@@ -143,21 +144,22 @@ public class ScheduledMessagesDialog {
 
     public static void toastError(
             final Context context, final Throwable throwable, @StringRes final int fallback) {
-        @StringRes final int message;
+        Toast.makeText(context, stringResFor(throwable, fallback), Toast.LENGTH_LONG).show();
+    }
+
+    @StringRes
+    private static int stringResFor(final Throwable throwable, @StringRes final int fallback) {
         if (throwable instanceof ScheduledException scheduledException) {
-            message =
-                    switch (scheduledException.errorType) {
-                        case LIMIT_REACHED -> R.string.scheduled_limit_reached;
-                        case NOT_SUPPORTED -> R.string.scheduled_not_supported;
-                        case FORBIDDEN -> R.string.scheduled_forbidden;
-                        case BAD_REQUEST -> R.string.scheduled_bad_request;
-                        case MESSAGE_TOO_LARGE -> R.string.scheduled_too_large;
-                        case ENCRYPTION_FAILED -> R.string.scheduled_encryption_failed;
-                        default -> fallback;
-                    };
-        } else {
-            message = fallback;
+            return switch (scheduledException.errorType) {
+                case LIMIT_REACHED -> R.string.scheduled_limit_reached;
+                case NOT_SUPPORTED -> R.string.scheduled_not_supported;
+                case FORBIDDEN -> R.string.scheduled_forbidden;
+                case BAD_REQUEST -> R.string.scheduled_bad_request;
+                case MESSAGE_TOO_LARGE -> R.string.scheduled_too_large;
+                case ENCRYPTION_FAILED -> R.string.scheduled_encryption_failed;
+                default -> fallback;
+            };
         }
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+        return fallback;
     }
 }

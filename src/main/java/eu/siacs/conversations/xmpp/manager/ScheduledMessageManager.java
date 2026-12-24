@@ -167,6 +167,15 @@ public class ScheduledMessageManager extends AbstractManager {
                             entries.add(toEntry(item));
                         }
                     }
+                    Log.d(
+                            Config.LOGTAG,
+                            getAccount().getJid().asBareJid()
+                                    + ": scheduled messages query returned "
+                                    + entries.size()
+                                    + " item(s)"
+                                    + (queryResponse == null
+                                            ? ", no query element in response"
+                                            : ""));
                     return entries;
                 },
                 MoreExecutors.directExecutor());
