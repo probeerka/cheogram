@@ -3,6 +3,7 @@ package eu.siacs.conversations.xmpp.manager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Log;
+import androidx.annotation.Nullable;
 import com.google.common.base.Strings;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -52,6 +53,8 @@ public class ScheduledMessageManager extends AbstractManager {
     private static final String ENCRYPTED_PREVIEW_PREFIX = "[Encrypted";
 
     private static final String PREVIEW_KEY_PREFIX = "preview_";
+
+    private static final String ENCRYPTION_KEY_PREFIX = "enc_";
 
     private final ExecutorService executor =
             Executors.newSingleThreadExecutor(
@@ -134,9 +137,9 @@ public class ScheduledMessageManager extends AbstractManager {
                     new ScheduledException(
                             ErrorType.BAD_REQUEST, "delivery time is too far in the future"));
         }
-        if (isEncrypted(message.getEncryption())) {
-            cachePreview(message.getUuid(), message.getRawBody());
-        }
+        // Cache the full plaintext locally: server previews are truncated and editing
+        // requires re-sending the original content
+        cachePreview(message.getUuid(), message.getRawBody(), message.getEncryption());
         return Futures.transformAsync(
                 buildPacket(message),
                 packet -> sendWithRetry(message, packet, deliverAtUnixSec, 0),
@@ -186,20 +189,31 @@ public class ScheduledMessageManager extends AbstractManager {
      * message was already delivered and is reported as success.
      */
     public ListenableFuture<Void> cancelScheduledMessage(final String serverId) {
+        final ListenableFuture<Void> future =
+                Futures.transform(
+                        deleteScheduledMessage(serverId),
+                        deleted -> {
+                            forgetPreview(serverId);
+                            return null;
+                        },
+                        MoreExecutors.directExecutor());
+        return future;
+    }
+
+    /**
+     * Same wire operation as {@link #cancelScheduledMessage} but distinguishes "deleted now"
+     * from "already delivered" ({@code item-not-found}), which callers such as editing need.
+     */
+    public ListenableFuture<Boolean> deleteScheduledMessage(final String serverId) {
         final var iq = new Iq(Iq.Type.SET);
         iq.setTo(getAccount().getJid().asBareJid());
         iq.setFrom(getAccount().getJid());
         final var cancel = iq.addExtension(new CancelScheduled());
         cancel.setId(serverId);
-        final ListenableFuture<Void> future =
+        final var future =
                 Futures.transform(
-                        connection.sendIqPacket(iq),
-                        response -> {
-                            forgetPreview(serverId);
-                            return null;
-                        },
-                        MoreExecutors.directExecutor());
-        return Futures.<Void, IqErrorException>catchingAsync(
+                        connection.sendIqPacket(iq), response -> true, MoreExecutors.directExecutor());
+        return Futures.<Boolean, IqErrorException>catchingAsync(
                 future,
                 IqErrorException.class,
                 throwable -> {
@@ -210,10 +224,9 @@ public class ScheduledMessageManager extends AbstractManager {
                                         + ": scheduled message "
                                         + serverId
                                         + " already delivered");
-                        forgetPreview(serverId);
-                        return Futures.<Void>immediateFuture(null);
+                        return Futures.<Boolean>immediateFuture(false);
                     }
-                    return Futures.<Void>immediateFailedFuture(mapError(throwable));
+                    return Futures.<Boolean>immediateFailedFuture(mapError(throwable));
                 },
                 MoreExecutors.directExecutor());
     }
@@ -300,9 +313,8 @@ public class ScheduledMessageManager extends AbstractManager {
                                         + ")");
                         forgetPreview(message.getUuid());
                         message.setUuid(UUID.randomUUID().toString());
-                        if (isEncrypted(message.getEncryption())) {
-                            cachePreview(message.getUuid(), message.getRawBody());
-                        }
+                        cachePreview(
+                                message.getUuid(), message.getRawBody(), message.getEncryption());
                         return Futures.transformAsync(
                                 buildPacket(message),
                                 retryPacket ->
@@ -346,10 +358,15 @@ public class ScheduledMessageManager extends AbstractManager {
         return new ScheduledEntry(item.getId(), item.getTo(), item.getDeliverAt(), preview);
     }
 
-    private static boolean isEncrypted(final int encryption) {
-        return encryption == Message.ENCRYPTION_AXOLOTL
-                || encryption == Message.ENCRYPTION_PGP
-                || encryption == Message.ENCRYPTION_DECRYPTED;
+    /** Full plaintext cached at scheduling time, or null when not cached. */
+    @Nullable
+    public String cachedText(final String serverId) {
+        return previews().getString(PREVIEW_KEY_PREFIX + serverId, null);
+    }
+
+    /** Encryption originally used for the scheduled message, or -1 when unknown. */
+    public int cachedEncryption(final String serverId) {
+        return previews().getInt(ENCRYPTION_KEY_PREFIX + serverId, -1);
     }
 
     private SharedPreferences previews() {
@@ -358,17 +375,18 @@ public class ScheduledMessageManager extends AbstractManager {
                 Context.MODE_PRIVATE);
     }
 
-    private void cachePreview(final String key, final String plaintext) {
+    private void cachePreview(final String key, final String plaintext, final int encryption) {
         if (Strings.isNullOrEmpty(key) || Strings.isNullOrEmpty(plaintext)) {
             return;
         }
-        previews().edit().putString(PREVIEW_KEY_PREFIX + key, plaintext).apply();
+        previews()
+                .edit()
+                .putString(PREVIEW_KEY_PREFIX + key, plaintext)
+                .putInt(ENCRYPTION_KEY_PREFIX + key, encryption)
+                .apply();
     }
 
     private void rememberServerId(final Message message, final String serverId) {
-        if (!isEncrypted(message.getEncryption())) {
-            return;
-        }
         final var plaintext = message.getRawBody();
         if (Strings.isNullOrEmpty(plaintext)) {
             return;
@@ -376,7 +394,9 @@ public class ScheduledMessageManager extends AbstractManager {
         previews()
                 .edit()
                 .putString(PREVIEW_KEY_PREFIX + serverId, plaintext)
+                .putInt(ENCRYPTION_KEY_PREFIX + serverId, message.getEncryption())
                 .remove(PREVIEW_KEY_PREFIX + message.getUuid())
+                .remove(ENCRYPTION_KEY_PREFIX + message.getUuid())
                 .apply();
     }
 
@@ -384,7 +404,11 @@ public class ScheduledMessageManager extends AbstractManager {
         if (Strings.isNullOrEmpty(key)) {
             return;
         }
-        previews().edit().remove(PREVIEW_KEY_PREFIX + key).apply();
+        previews()
+                .edit()
+                .remove(PREVIEW_KEY_PREFIX + key)
+                .remove(ENCRYPTION_KEY_PREFIX + key)
+                .apply();
     }
 
     private <T> ListenableFuture<T> supplyAsync(final Callable<T> callable) {

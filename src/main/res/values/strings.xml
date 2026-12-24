@@ -1112,6 +1112,11 @@
     <string name="scheduled_cancel_failed">Could not cancel the scheduled message</string>
     <string name="scheduled_schedule_failed">Could not schedule the message</string>
     <string name="scheduled_load_failed">Could not load the scheduled messages</string>
+    <string name="scheduled_edit_title">Edit scheduled message</string>
+    <string name="scheduled_empty_text">Message text cannot be empty</string>
+    <string name="scheduled_already_delivered">This message has already been delivered</string>
+    <string name="scheduled_conversation_not_found">The original conversation was not found</string>
+    <string name="scheduled_reschedule_failed">Could not reschedule: the original message was already cancelled</string>
     <string name="options">Options</string>
     <string name="allow_private_messages">Allow private messages</string>
     <string name="edit_nick">Edit nick</string>
