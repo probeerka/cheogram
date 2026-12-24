@@ -184,7 +184,7 @@ public class ScheduledMessageManager extends AbstractManager {
                             return null;
                         },
                         MoreExecutors.directExecutor());
-        return Futures.<Void>catchingAsync(
+        return Futures.<Void, IqErrorException>catchingAsync(
                 future,
                 IqErrorException.class,
                 throwable -> {
