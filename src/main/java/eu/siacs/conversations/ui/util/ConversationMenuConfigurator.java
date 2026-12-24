@@ -42,6 +42,7 @@ import eu.siacs.conversations.crypto.OmemoSetting;
 import eu.siacs.conversations.entities.Conversation;
 import eu.siacs.conversations.entities.Conversational;
 import eu.siacs.conversations.entities.Message;
+import eu.siacs.conversations.xmpp.manager.ScheduledMessageManager;
 
 public class ConversationMenuConfigurator {
 
@@ -65,6 +66,16 @@ public class ConversationMenuConfigurator {
 		menu.findItem(R.id.attach_subject).setVisible(conversation.getNextEncryption() == Message.ENCRYPTION_NONE);
 		if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N || isTextEmpty) {
 			menu.findItem(R.id.attach_schedule).setVisible(false);
+		}
+		final MenuItem scheduleServer = menu.findItem(R.id.attach_schedule_server);
+		if (scheduleServer != null) {
+			boolean serverSupportsScheduling = false;
+			final var connection = conversation.getAccount().getXmppConnection();
+			if (connection != null) {
+				serverSupportsScheduling =
+						connection.getManager(ScheduledMessageManager.class).hasFeature();
+			}
+			scheduleServer.setVisible(serverSupportsScheduling && !isTextEmpty);
 		}
 	}
 

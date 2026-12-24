@@ -235,6 +235,7 @@ import eu.siacs.conversations.xmpp.manager.HttpUploadManager;
 import eu.siacs.conversations.xmpp.manager.MessageArchiveManager;
 import eu.siacs.conversations.xmpp.manager.ModerationManager;
 import eu.siacs.conversations.xmpp.manager.MultiUserChatManager;
+import eu.siacs.conversations.xmpp.manager.ScheduledMessageManager;
 import eu.siacs.conversations.xmpp.manager.PresenceManager;
 import im.conversations.android.xmpp.model.muc.Role;
 import im.conversations.android.xmpp.model.stanza.Presence;
@@ -1502,6 +1503,14 @@ public class ConversationFragment extends XmppFragment
             }
             ConversationMenuConfigurator.configureAttachmentMenu(conversation, menu, TextUtils.isEmpty(binding.textinput.getText()));
             ConversationMenuConfigurator.configureEncryptionMenu(conversation, menu);
+            final MenuItem menuScheduledMessages = menu.findItem(R.id.action_scheduled_messages);
+            if (menuScheduledMessages != null) {
+                final var scheduledConnection = conversation.getAccount().getXmppConnection();
+                menuScheduledMessages.setVisible(
+                        scheduledConnection != null
+                                && scheduledConnection.getManager(ScheduledMessageManager.class)
+                                        .hasFeature());
+            }
             if (conversation.getBooleanAttribute(Conversation.ATTRIBUTE_PINNED_ON_TOP, false)) {
                 menuTogglePinned.setTitle(R.string.remove_from_favorites);
             } else {
@@ -2414,6 +2423,12 @@ public class ConversationFragment extends XmppFragment
             case R.id.attach_schedule:
                 scheduleMessage();
                 return true;
+            case R.id.attach_schedule_server:
+                scheduleMessageOnServer();
+                return true;
+            case R.id.action_scheduled_messages:
+                ScheduledMessagesDialog.show(requireXmppActivity(), conversation);
+                return true;
             case R.id.action_search:
                 startSearch();
                 return true;
@@ -2533,6 +2548,90 @@ public class ConversationFragment extends XmppFragment
             });
             datePicker.show(requireXmppActivity().getSupportFragmentManager(), "schedulMessageDate");
         }
+    }
+
+    /**
+     * Schedules the current text input on the server via urn:custom:scheduled. Only offered when
+     * the account server advertises the feature (see ConversationMenuConfigurator).
+     */
+    private void scheduleMessageOnServer() {
+        if (mediaPreviewAdapter.hasAttachments()) {
+            Toast.makeText(requireContext(), R.string.scheduled_attachments_unsupported, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final var text = binding.textinput.getText().toString();
+        if (TextUtils.isEmpty(text)) {
+            return;
+        }
+        if (trustKeysIfNeeded(conversation, REQUEST_TRUST_KEYS_TEXT)) {
+            return;
+        }
+        final Calendar today = Calendar.getInstance();
+        final DatePickerDialog datePickerDialog =
+                new DatePickerDialog(
+                        requireContext(),
+                        (view, year, month, dayOfMonth) -> {
+                            final var now = Calendar.getInstance();
+                            final TimePickerDialog timePickerDialog =
+                                    new TimePickerDialog(
+                                            requireContext(),
+                                            (timeView, hourOfDay, minute) -> {
+                                                final Calendar when = Calendar.getInstance();
+                                                when.set(year, month, dayOfMonth, hourOfDay, minute, 0);
+                                                when.set(Calendar.MILLISECOND, 0);
+                                                final long deliverAtUnixSec = when.getTimeInMillis() / 1000;
+                                                final long nowSec = System.currentTimeMillis() / 1000;
+                                                if (deliverAtUnixSec <= nowSec) {
+                                                    Toast.makeText(requireContext(), R.string.scheduled_must_be_future, Toast.LENGTH_SHORT).show();
+                                                    return;
+                                                }
+                                                if (deliverAtUnixSec > nowSec + 365L * 24 * 3600) {
+                                                    Toast.makeText(requireContext(), R.string.scheduled_too_far_future, Toast.LENGTH_SHORT).show();
+                                                    return;
+                                                }
+                                                performServerSchedule(deliverAtUnixSec, text);
+                                            },
+                                            now.get(Calendar.HOUR_OF_DAY),
+                                            now.get(Calendar.MINUTE),
+                                            android.text.format.DateFormat.is24HourFormat(requireContext()));
+                            timePickerDialog.setTitle(R.string.scheduled_pick_time);
+                            timePickerDialog.show();
+                        },
+                        today.get(Calendar.YEAR),
+                        today.get(Calendar.MONTH),
+                        today.get(Calendar.DAY_OF_MONTH));
+        datePickerDialog.setTitle(R.string.scheduled_pick_date);
+        datePickerDialog.getDatePicker().setMinDate(today.getTimeInMillis());
+        datePickerDialog.show();
+    }
+
+    private void performServerSchedule(final long deliverAtUnixSec, final String text) {
+        final var connection = conversation.getAccount().getXmppConnection();
+        if (connection == null || !conversation.getAccount().isOnlineAndConnected()) {
+            // IQs are silently dropped on unbound streams, so don't even try
+            Toast.makeText(requireContext(), R.string.scheduled_offline, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Message message = new Message(conversation, text, conversation.getNextEncryption());
+        message.setThread(conversation.getThread());
+        final var manager = connection.getManager(ScheduledMessageManager.class);
+        final var future = manager.scheduleMessage(message, deliverAtUnixSec);
+        Futures.addCallback(
+                future,
+                new FutureCallback<String>() {
+                    @Override
+                    public void onSuccess(final String serverId) {
+                        Toast.makeText(requireContext(), R.string.scheduled_success, Toast.LENGTH_SHORT).show();
+                        messageSent();
+                    }
+
+                    @Override
+                    public void onFailure(final Throwable throwable) {
+                        ScheduledMessagesDialog.toastError(
+                                requireContext(), throwable, R.string.scheduled_schedule_failed);
+                    }
+                },
+                ContextCompat.getMainExecutor(requireContext()));
     }
 
     private void refreshFeatureDiscovery() {

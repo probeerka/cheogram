@@ -68,6 +68,12 @@
                 android:icon="@drawable/schedule_message"
                 android:title="@string/schedule_message"
                 android:orderInCategory="3" />
+
+            <item
+                android:id="@+id/attach_schedule_server"
+                android:icon="@drawable/schedule_message"
+                android:title="@string/schedule_on_server"
+                android:orderInCategory="4" />
         </menu>
     </item>
     <item
@@ -91,6 +97,12 @@
         android:orderInCategory="48"
         android:title="@string/search_messages"
         android:visible="@bool/show_individual_search_options"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_scheduled_messages"
+        android:orderInCategory="49"
+        android:title="@string/scheduled_messages"
+        android:visible="false"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_archive"
