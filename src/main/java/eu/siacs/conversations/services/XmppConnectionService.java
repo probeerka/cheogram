@@ -1936,6 +1936,14 @@ public class XmppConnectionService extends Service {
             mNotificationService.updateErrorNotification();
         }
         final Conversation conversation = (Conversation) message.getConversation();
+        // Apply the per-conversation "vibrate only" toggle. This must happen before packet
+        // generation (MessageGenerator#preparePacket) and before the message is persisted, so the
+        // <notify mode="vibrate"/> hint ends up both on the wire and in the DB. A one-shot
+        // "vibrate" request (long-press on the send button) is already encoded into the Message by
+        // ConversationFragment; this only ever upgrades to "vibrate", never downgrades.
+        if (conversation.isVibrateOnly()) {
+            message.setNotifyMode("vibrate");
+        }
         account.deactivateGracePeriod();
 
         if (QuickConversationsService.isQuicksy()

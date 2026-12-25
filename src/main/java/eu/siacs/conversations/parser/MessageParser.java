@@ -1094,6 +1094,11 @@ public class MessageParser extends AbstractParser
                 }
             }
 
+            final Element notifyHint = packet.findChild("notify", "urn:custom:notify");
+            if (notifyHint != null && "vibrate".equals(notifyHint.getAttribute("mode"))) {
+                message.setNotifyMode("vibrate");
+            }
+
             mXmppConnectionService.databaseBackend.createMessage(message);
             final HttpConnectionManager manager =
                     this.mXmppConnectionService.getHttpConnectionManager();

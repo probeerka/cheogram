@@ -143,6 +143,7 @@ public class Message extends AbstractEntity
     public static final String DELETED = "deleted";
     public static final String OCCUPANT_ID = "occupantId";
     public static final String REACTIONS = "reactions";
+    public static final String NOTIFY_MODE = "notify_mode";
     public static final String ME_COMMAND = "/me ";
 
     public static final String ERROR_MESSAGE_CANCELLED = "eu.siacs.conversations.cancelled";
@@ -182,6 +183,7 @@ public class Message extends AbstractEntity
     private Set<ReadByMarker> readByMarkers = new CopyOnWriteArraySet<>();
     protected Message mInReplyTo = null;
     private Collection<Reaction> reactions = Collections.emptyList();
+    private String notifyMode = "normal";
 
     private Boolean isGeoUri = null;
     private Uri wholeIsKnownURI = null;
@@ -371,6 +373,11 @@ public class Message extends AbstractEntity
         final var legacyOccupant = cursor.getString(cursor.getColumnIndex("occupant_id"));
         if (legacyOccupant != null) m.setOccupantId(legacyOccupant);
         if (cursor.getInt(cursor.getColumnIndex("notificationDismissed")) > 0) m.markNotificationDismissed();
+        final int notifyModeIndex = cursor.getColumnIndex(NOTIFY_MODE);
+        if (notifyModeIndex >= 0) {
+            final var notifyMode = cursor.getString(notifyModeIndex);
+            if (notifyMode != null) m.setNotifyMode(notifyMode);
+        }
         return m;
     }
 
@@ -464,6 +471,7 @@ public class Message extends AbstractEntity
         values.put(BODY_LANGUAGE, bodyLanguage);
         values.put(OCCUPANT_ID, occupantId);
         values.put(REACTIONS, Reaction.toString(this.reactions));
+        values.put(NOTIFY_MODE, notifyMode);
         return values;
     }
 
@@ -890,6 +898,14 @@ public class Message extends AbstractEntity
 
     public void setBodyLanguage(String language) {
         this.bodyLanguage = language;
+    }
+
+    public String getNotifyMode() {
+        return this.notifyMode;
+    }
+
+    public void setNotifyMode(String notifyMode) {
+        this.notifyMode = notifyMode == null ? "normal" : notifyMode;
     }
 
     public boolean edited() {

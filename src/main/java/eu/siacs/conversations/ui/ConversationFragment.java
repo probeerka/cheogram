@@ -310,6 +310,9 @@ public class ConversationFragment extends XmppFragment
     private FragmentConversationBinding binding;
     private Toast messageLoaderToast;
     private boolean reInitRequiredOnStart = true;
+    // Set by a long-press on the send button to send the current text message once with
+    // <notify mode="vibrate"/> without changing the conversation's persistent vibrateOnly state.
+    private boolean mSendOnceWithVibrate = false;
     private int identiconWidth = -1;
     private File savingAsSticker = null;
     private EmojiSearch emojiSearch = null;
@@ -1029,6 +1032,37 @@ public class ConversationFragment extends XmppFragment
         }
     }
 
+    private boolean isTextSendMode() {
+        return binding != null
+                && binding.textSendButton.getTag() == SendButtonAction.TEXT
+                && (mediaPreviewAdapter == null || !mediaPreviewAdapter.hasAttachments());
+    }
+
+    /**
+     * Long-press menu on the send button: sends the current text message once with
+     * {@code <notify mode="vibrate"/>} without touching the conversation's persistent toggle.
+     */
+    private void showSendOnceVibrateMenu(final View anchor) {
+        final PopupMenu popup = new PopupMenu(requireContext(), anchor);
+        popup.getMenu().add(0, 1, 0, R.string.send_with_vibrate_only);
+        popup.setOnMenuItemClickListener((item) -> {
+            mSendOnceWithVibrate = true;
+            sendMessage();
+            return true;
+        });
+        popup.show();
+    }
+
+    private void updateVibrateToggleButton() {
+        if (binding == null || conversation == null) {
+            return;
+        }
+        binding.vibrateToggleButton.setImageResource(
+                conversation.isVibrateOnly()
+                        ? R.drawable.ic_notifications_off_24dp
+                        : R.drawable.ic_notifications_24dp);
+    }
+
     private void sendMessage() {
         sendMessage((Long) null);
     }
@@ -1036,6 +1070,9 @@ public class ConversationFragment extends XmppFragment
     private void sendMessage(Long sendAt) {
         if (sendAt != null && sendAt < System.currentTimeMillis()) sendAt = null; // No sending in past plz
         if (mediaPreviewAdapter.hasAttachments()) {
+            // The one-shot vibrate request only applies to plain text; don't leak it into the
+            // attachment flow.
+            mSendOnceWithVibrate = false;
             commitAttachments();
             return;
         }
@@ -1141,6 +1178,10 @@ public class ConversationFragment extends XmppFragment
             }
         }
         if (sendAt != null) message.setTime(sendAt);
+        if (mSendOnceWithVibrate) {
+            message.setNotifyMode("vibrate");
+            mSendOnceWithVibrate = false;
+        }
         switch (conversation.getNextEncryption()) {
             case Message.ENCRYPTION_PGP:
                 sendPgpMessage(message);
@@ -1525,6 +1566,21 @@ public class ConversationFragment extends XmppFragment
         if (displayMetrics.heightPixels > 0) binding.textinput.setMaxHeight(displayMetrics.heightPixels / 4);
 
         binding.textSendButton.setOnClickListener(this.mSendButtonListener);
+        binding.vibrateToggleButton.setOnClickListener((v) -> {
+            if (conversation != null) {
+                conversation.setVibrateOnly(!conversation.isVibrateOnly());
+                updateVibrateToggleButton();
+            }
+        });
+        binding.textSendButton.setOnLongClickListener((v) -> {
+            // Only intercept the long-press while the button is in plain text-send mode; otherwise
+            // fall through to the existing attachment context menu.
+            if (isTextSendMode()) {
+                showSendOnceVibrateMenu(v);
+                return true;
+            }
+            return false;
+        });
         binding.contextPreviewCancel.setOnClickListener((v) -> {
             setThread(null);
             conversation.setUserSelectedThread(false);
@@ -3676,6 +3732,7 @@ public class ConversationFragment extends XmppFragment
 
         this.binding.textSendButton.setContentDescription(
                 requireContext().getString(R.string.send_message_to_x, conversation.getName()));
+        updateVibrateToggleButton();
         this.binding.textinput.setKeyboardListener(null);
         this.binding.textinputSubject.setKeyboardListener(null);
         final boolean participating =
