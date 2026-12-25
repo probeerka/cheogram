@@ -1032,14 +1032,24 @@ public class ConversationFragment extends XmppFragment
         }
     }
 
-    private boolean isTextSendMode() {
+    /**
+     * Whether there is something to send right now (typed text or an attached photo/video/file/
+     * voice/location). When true, a long-press on the send button offers the one-shot "vibrate
+     * only" action for the whole batch. When false (empty input and no attachments) the button is
+     * in attachment/microphone selection mode and the standard context menu is kept.
+     */
+    private boolean hasSendableContent() {
+        if (mediaPreviewAdapter != null && mediaPreviewAdapter.hasAttachments()) {
+            return true;
+        }
         return binding != null
-                && binding.textSendButton.getTag() == SendButtonAction.TEXT
-                && (mediaPreviewAdapter == null || !mediaPreviewAdapter.hasAttachments());
+                && binding.textinput.getText() != null
+                && binding.textinput.getText().length() > 0;
     }
 
     /**
-     * Long-press menu on the send button: sends the current text message once with
+     * Long-press menu on the send button: sends the current content (text message or the whole
+     * attachment batch, including photos/videos/files/voice recordings/locations) once with
      * {@code <notify mode="vibrate"/>} without touching the conversation's persistent toggle.
      */
     private void showSendOnceVibrateMenu(final View anchor) {
@@ -1070,9 +1080,12 @@ public class ConversationFragment extends XmppFragment
     private void sendMessage(Long sendAt) {
         if (sendAt != null && sendAt < System.currentTimeMillis()) sendAt = null; // No sending in past plz
         if (mediaPreviewAdapter.hasAttachments()) {
-            // The one-shot vibrate request only applies to plain text; don't leak it into the
-            // attachment flow.
-            mSendOnceWithVibrate = false;
+            // Propagate the one-shot vibrate request into the attachment flow: XmppConnectionService
+            // applies it to every Message as it is created (files, images, voice recordings,
+            // locations). The flag is cleared in messageSent() once the whole batch is launched.
+            if (mSendOnceWithVibrate && conversation != null) {
+                conversation.setSendOnceVibrate(true);
+            }
             commitAttachments();
             return;
         }
@@ -1573,9 +1586,10 @@ public class ConversationFragment extends XmppFragment
             }
         });
         binding.textSendButton.setOnLongClickListener((v) -> {
-            // Only intercept the long-press while the button is in plain text-send mode; otherwise
-            // fall through to the existing attachment context menu.
-            if (isTextSendMode()) {
+            // Offer the one-shot "vibrate only" action whenever there is text or attachments to
+            // send; otherwise (empty input, no attachments) fall through to the existing
+            // attachment-selection context menu.
+            if (hasSendableContent()) {
                 showSendOnceVibrateMenu(v);
                 return true;
             }
@@ -4337,6 +4351,12 @@ public class ConversationFragment extends XmppFragment
     }
 
     protected void messageSent() {
+        // The one-shot "vibrate only" intent (for a text message or a whole attachment batch)
+        // is spent now; reset it so subsequent sends are unaffected.
+        mSendOnceWithVibrate = false;
+        if (conversation != null) {
+            conversation.setSendOnceVibrate(false);
+        }
         binding.textinputSubject.setText("");
         binding.textinputSubject.setVisibility(View.GONE);
         setThread(null);
