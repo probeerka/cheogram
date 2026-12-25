@@ -263,6 +263,11 @@ public class Conversation extends AbstractEntity
         MucOptions.User.OccupantId, MucOptions.User.CacheEntry
     > mucOccupantCache = new ConcurrentHashMap<>();
     private boolean messagesLeftOnServer = true;
+    private transient boolean vibrateOnly = false;
+    // Transient, in-memory intent flag: when set, the next batch of outgoing attachment messages
+    // is sent once with <notify mode="vibrate"/> without changing the persistent vibrateOnly state.
+    // Set by ConversationFragment before committing attachments and cleared once the batch is done.
+    private transient boolean sendOnceVibrate = false;
     private ChatState mOutgoingChatState = Config.DEFAULT_CHAT_STATE;
     private ChatState mIncomingChatState = Config.DEFAULT_CHAT_STATE;
     private String mFirstMamReference = null;
@@ -1487,6 +1492,31 @@ public class Conversation extends AbstractEntity
 
     public boolean isMuted() {
         return System.currentTimeMillis() < this.getLongAttribute(ATTRIBUTE_MUTED_TILL, 0);
+    }
+
+    /**
+     * In-memory only (resets to {@code false} on app restart). When {@code true}, outgoing
+     * messages from this conversation are sent with {@code <notify mode="vibrate"/>}.
+     */
+    public boolean isVibrateOnly() {
+        return vibrateOnly;
+    }
+
+    public void setVibrateOnly(boolean vibrateOnly) {
+        this.vibrateOnly = vibrateOnly;
+    }
+
+    /**
+     * In-memory one-shot intent used to bridge the "send once with vibration only" long-press
+     * action into {@code XmppConnectionService#attach*ToConversation}, where attachment Messages
+     * are created. Cleared after the batch is launched.
+     */
+    public boolean isSendOnceVibrate() {
+        return sendOnceVibrate;
+    }
+
+    public void setSendOnceVibrate(boolean sendOnceVibrate) {
+        this.sendOnceVibrate = sendOnceVibrate;
     }
 
     public boolean alwaysNotify() {

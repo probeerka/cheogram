@@ -551,6 +551,18 @@ public class XmppConnectionService extends Service {
         return this.mAvatarService;
     }
 
+    /**
+     * Applies the one-shot "vibrate only" intent (set by ConversationFragment for a long-press
+     * send) to an attachment Message as soon as it is created, so the {@code <notify>} hint
+     * survives the async upload/encryption pipeline. The persistent per-conversation toggle is
+     * handled separately in the central {@code sendMessage(...)}.
+     */
+    private void applySendOnceVibrate(final Conversation conversation, final Message message) {
+        if (conversation.isSendOnceVibrate()) {
+            message.setNotifyMode("vibrate");
+        }
+    }
+
     public ListenableFuture<Void> attachLocationToConversation(
             final Conversation conversation, final Uri uri, final String subject) {
         final var encryption = conversation.getNextEncryption();
@@ -558,6 +570,7 @@ public class XmppConnectionService extends Service {
         if (subject != null && subject.length() > 0) message.setSubject(subject);
         message.setThread(conversation.getThread());
         Message.configurePrivateMessage(message);
+        applySendOnceVibrate(conversation, message);
         return encryptIfNeededAndSend(message);
     }
 
@@ -579,6 +592,7 @@ public class XmppConnectionService extends Service {
             message.setCounterpart(conversation.getNextCounterpart());
             message.setType(Message.TYPE_FILE);
         }
+        applySendOnceVibrate(conversation, message);
         final var future = submitAttachToConversation(uri, type, message);
         return Futures.transformAsync(
                 future, v -> encryptIfNeededAndSend(message), MoreExecutors.directExecutor());
@@ -627,6 +641,7 @@ public class XmppConnectionService extends Service {
             message.setCounterpart(conversation.getNextCounterpart());
             message.setType(Message.TYPE_IMAGE);
         }
+        applySendOnceVibrate(conversation, message);
         Log.d(Config.LOGTAG, "attachImage: type=" + message.getType());
         final var imageCopyFuture =
                 Futures.submit(
@@ -1936,6 +1951,14 @@ public class XmppConnectionService extends Service {
             mNotificationService.updateErrorNotification();
         }
         final Conversation conversation = (Conversation) message.getConversation();
+        // Apply the per-conversation "vibrate only" toggle. This must happen before packet
+        // generation (MessageGenerator#preparePacket) and before the message is persisted, so the
+        // <notify mode="vibrate"/> hint ends up both on the wire and in the DB. A one-shot
+        // "vibrate" request (long-press on the send button) is already encoded into the Message by
+        // ConversationFragment; this only ever upgrades to "vibrate", never downgrades.
+        if (conversation.isVibrateOnly()) {
+            message.setNotifyMode("vibrate");
+        }
         account.deactivateGracePeriod();
 
         if (QuickConversationsService.isQuicksy()

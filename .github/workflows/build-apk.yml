@@ -11,6 +11,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Set branch label
         run: echo "BRANCH_LABEL=$(echo '${{ github.ref_name }}' | sed -e 's|^feature/||' -e 's|[^a-zA-Z0-9._-]|-|g')" >> "$GITHUB_ENV"
@@ -46,10 +49,41 @@ jobs:
           -Pandroid.injected.signing.key.password=$KEY_PASSWORD
           -PversionCode=$((42026 + ${{ github.run_number }}))
           -PversionNameSuffix=+${{ env.BRANCH_LABEL }}.${{ github.run_number }}
+          -PGIT_BRANCH=${{ github.ref_name }}
+          -PBUILD_NUMBER=${{ github.run_number }}
           --no-daemon
+
+      - name: Prepare APK filename & target repo
+        id: deploy_prep
+        run: |
+          mkdir -p dist
+          SRC_APK=$(ls build/outputs/apk/cheogramFree/release/*.apk | head -n 1)
+          cp "$SRC_APK" "dist/cheogram-${{ env.BRANCH_LABEL }}-b${{ github.run_number }}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: cheogram-free-release-apk-${{ env.BRANCH_LABEL }}-${{ github.run_number }}
-          path: build/outputs/apk/cheogramFree/release/*.apk
+          path: dist/*.apk
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Upload APK to VPS via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.FDROID_HOST }}
+          port: ${{ secrets.PORT }}
+          username: ${{ secrets.FDROID_USER }}
+          key: ${{ secrets.FDROID_SSH_KEY }}
+          source: "dist/*.apk"
+          target: "/data/fdroid/updates/"
+          strip_components: 1

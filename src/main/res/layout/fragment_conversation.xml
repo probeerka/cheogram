@@ -92,7 +92,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_centerVertical="true"
-                        android:layout_toStartOf="@+id/textSendButton"
+                        android:layout_toStartOf="@+id/vibrate_toggle_button"
                         android:layout_toEndOf="@+id/thread_identicon_layout"
                         android:background="@drawable/background_message_bubble"
                         android:backgroundTint="?colorTertiaryContainer"
@@ -186,6 +186,18 @@
                             android:contentDescription="Thread Locked" />
 
                     </RelativeLayout>
+
+                    <ImageButton
+                        android:id="@+id/vibrate_toggle_button"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:layout_toStartOf="@+id/textSendButton"
+                        android:layout_centerVertical="true"
+                        android:layout_marginStart="2dp"
+                        android:padding="10dp"
+                        android:background="@android:color/transparent"
+                        android:src="@drawable/ic_notifications_24dp"
+                        android:contentDescription="@string/vibrate_only_toggle" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/textSendButton"

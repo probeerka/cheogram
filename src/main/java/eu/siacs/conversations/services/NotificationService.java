@@ -131,11 +131,18 @@ public class NotificationService {
     private Conversation mOpenConversation;
     private boolean mIsInForeground;
     private long mLastNotification;
+    // Tracks the notify mode (vibrate-only vs. normal) of the last posted notification per tag
+    // (conversation uuid) and for the group summary, so we can force a re-alert when the mode
+    // changes (Android may otherwise ignore a setChannelId() change on an existing notification).
+    private final HashMap<String, Boolean> mNotificationModeByTag = new HashMap<>();
 
     private static final String INCOMING_CALLS_NOTIFICATION_CHANNEL = "incoming_calls_channel";
     private static final String INCOMING_CALLS_NOTIFICATION_CHANNEL_PREFIX =
             "incoming_calls_channel#";
     public static final String MESSAGES_NOTIFICATION_CHANNEL = "messages";
+    public static final String MESSAGES_VIBRATE_NOTIFICATION_CHANNEL = "messages_vibrate";
+    private static final String SILENT_MESSAGES_CHANNEL = "silent_messages";
+    private static final String SUMMARY_MODE_KEY = "__summary__";
     private static final String LOGIN_APPROVAL_CHANNEL = "login_approvals";
 
     private static final long LOGIN_APPROVAL_WINDOW_1M = 60_000;
@@ -161,6 +168,40 @@ public class NotificationService {
             }
         }
         return numberOfMessagesWithoutReply >= 3;
+    }
+
+    private static boolean isVibrateMode(final Message message) {
+        return message != null && "vibrate".equals(message.getNotifyMode());
+    }
+
+    /**
+     * Whether the most recently arrived message in a conversation's notification stack is a
+     * "vibrate only" message. Only the last message matters, not any vibrate message in the batch.
+     */
+    private static boolean isLatestMessageVibrate(final ArrayList<Message> messages) {
+        if (messages == null || messages.isEmpty()) {
+            return false;
+        }
+        return isVibrateMode(Iterables.getLast(messages));
+    }
+
+    /**
+     * Whether the overall most recent message across all conversations in the stack is a
+     * "vibrate only" message. Used to decide the group summary channel so the summary does not
+     * play a sound for a vibrate message.
+     */
+    private boolean isOverallLatestMessageVibrate() {
+        Message latest = null;
+        for (final ArrayList<Message> messages : notifications.values()) {
+            if (messages == null || messages.isEmpty()) {
+                continue;
+            }
+            final Message last = Iterables.getLast(messages);
+            if (latest == null || last.getTimeSent() >= latest.getTimeSent()) {
+                latest = last;
+            }
+        }
+        return isVibrateMode(latest);
     }
 
     public static Pattern generateNickHighlightPattern(final String nick) {
@@ -289,6 +330,20 @@ public class NotificationService {
         silentMessagesChannel.enableLights(true);
         silentMessagesChannel.setGroup("chats");
         notificationManager.createNotificationChannel(silentMessagesChannel);
+
+        // Channel for "vibrate only" messages: high importance (heads-up) but no sound.
+        final NotificationChannel messagesVibrateChannel =
+                new NotificationChannel(
+                        MESSAGES_VIBRATE_NOTIFICATION_CHANNEL,
+                        c.getString(R.string.messages_vibrate_channel_name),
+                        NotificationManager.IMPORTANCE_HIGH);
+        messagesVibrateChannel.setShowBadge(true);
+        messagesVibrateChannel.setSound(null, null);
+        messagesVibrateChannel.setLightColor(LED_COLOR);
+        messagesVibrateChannel.enableLights(true);
+        messagesVibrateChannel.enableVibration(true);
+        messagesVibrateChannel.setGroup("chats");
+        notificationManager.createNotificationChannel(messagesVibrateChannel);
 
         final NotificationChannel deliveryFailedChannel =
                 new NotificationChannel(
@@ -1185,35 +1240,81 @@ public class NotificationService {
             }
             final Builder mBuilder;
             if (notifications.size() == 1 && Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-                final Account account = notifications.values().iterator().next().get(0).getConversation().getAccount();
-                mBuilder = buildSingleConversations(notifications.values().iterator().next(), notify, isQuietHours(account));
-                modifyForSoundVibrationAndLight(mBuilder, notify, preferences, account);
-                notify(NOTIFICATION_ID, mBuilder.build());
+                final ArrayList<Message> messages = notifications.values().iterator().next();
+                final Account account = messages.get(0).getConversation().getAccount();
+                final boolean vibrateOnly = isLatestMessageVibrate(messages);
+                mBuilder =
+                        buildSingleConversations(
+                                messages, notify, isQuietHours(account), vibrateOnly);
+                modifyForSoundVibrationAndLight(
+                        mBuilder, notify, preferences, account, vibrateOnly);
+                notifyTracked(
+                        messages.get(0).getConversation().getUuid(),
+                        vibrateOnly,
+                        mBuilder,
+                        false);
             } else {
-                mBuilder = buildMultipleConversation(notify, isQuietHours(null));
+                final boolean summaryVibrate = isOverallLatestMessageVibrate();
+                mBuilder = buildMultipleConversation(notify, isQuietHours(null), summaryVibrate);
                 if (notifyOnlyOneChild) {
                     mBuilder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN);
                 }
-                modifyForSoundVibrationAndLight(mBuilder, notify, preferences, null);
+                modifyForSoundVibrationAndLight(
+                        mBuilder, notify, preferences, null, summaryVibrate);
                 if (!summaryOnly) {
                     for (Map.Entry<String, ArrayList<Message>> entry : notifications.entrySet()) {
                         String uuid = entry.getKey();
                         final boolean notifyThis =
                                 notifyOnlyOneChild ? conversations.contains(uuid) : notify;
                         final Account account = entry.getValue().isEmpty() ? null : entry.getValue().get(0).getConversation().getAccount();
+                        final boolean vibrateOnly = isLatestMessageVibrate(entry.getValue());
                         Builder singleBuilder =
-                                buildSingleConversations(entry.getValue(), notifyThis, isQuietHours(account));
+                                buildSingleConversations(
+                                        entry.getValue(), notifyThis, isQuietHours(account), vibrateOnly);
                         if (!notifyOnlyOneChild) {
                             singleBuilder.setGroupAlertBehavior(
                                     NotificationCompat.GROUP_ALERT_SUMMARY);
                         }
-                        modifyForSoundVibrationAndLight(singleBuilder, notifyThis, preferences, account);
+                        modifyForSoundVibrationAndLight(
+                                singleBuilder, notifyThis, preferences, account, vibrateOnly);
                         singleBuilder.setGroup(MESSAGES_GROUP);
-                        notify(entry.getKey(), NOTIFICATION_ID, singleBuilder.build());
+                        notifyTracked(uuid, vibrateOnly, singleBuilder, true);
                     }
                 }
-                notify(NOTIFICATION_ID, mBuilder.build());
+                notifyTracked(SUMMARY_MODE_KEY, summaryVibrate, mBuilder, false);
             }
+        }
+    }
+
+    /**
+     * Posts a message notification while remembering its notify mode per {@code modeKey}. When the
+     * mode differs from the previously posted one (notably "vibrate" -> "normal"), the old
+     * notification is cancelled first and the new one is built with {@code setOnlyAlertOnce(false)}.
+     * This works around Android ignoring a {@code setChannelId()} change on an already-posted
+     * notification with the same id, guaranteeing the sound of a newly normal message plays.
+     *
+     * @param modeKey conversation uuid for children, or {@link #SUMMARY_MODE_KEY} for the summary
+     * @param useTag   whether the notification is posted with a tag (children) or not (summary)
+     */
+    private void notifyTracked(
+            final String modeKey,
+            final boolean vibrateNow,
+            final Builder builder,
+            final boolean useTag) {
+        final Boolean previous = mNotificationModeByTag.get(modeKey);
+        if (previous != null && previous.booleanValue() != vibrateNow) {
+            if (useTag) {
+                cancel(modeKey, NOTIFICATION_ID);
+            } else {
+                cancel(NOTIFICATION_ID);
+            }
+            builder.setOnlyAlertOnce(false);
+        }
+        mNotificationModeByTag.put(modeKey, vibrateNow);
+        if (useTag) {
+            notify(modeKey, NOTIFICATION_ID, builder.build());
+        } else {
+            notify(NOTIFICATION_ID, builder.build());
         }
     }
 
@@ -1243,7 +1344,11 @@ public class NotificationService {
     }
 
     private void modifyForSoundVibrationAndLight(
-            Builder mBuilder, boolean notify, SharedPreferences preferences, Account account) {
+            Builder mBuilder,
+            boolean notify,
+            SharedPreferences preferences,
+            Account account,
+            boolean vibrateOnly) {
         final Resources resources = mXmppConnectionService.getResources();
         final String ringtone =
                 preferences.getString(
@@ -1260,18 +1365,24 @@ public class NotificationService {
                 preferences.getBoolean(
                         AppSettings.NOTIFICATION_HEADS_UP, resources.getBoolean(R.bool.headsup_notifications));
         if (notify && !isQuietHours(account)) {
-            if (vibrate) {
+            if (vibrate || vibrateOnly) {
                 final int dat = 70;
                 final long[] pattern = {0, 3 * dat, dat, dat};
                 mBuilder.setVibrate(pattern);
             } else {
                 mBuilder.setVibrate(new long[] {0});
             }
-            Uri uri = Uri.parse(ringtone);
-            try {
-                mBuilder.setSound(fixRingtoneUri(uri));
-            } catch (SecurityException e) {
-                Log.d(Config.LOGTAG, "unable to use custom notification sound " + uri.toString());
+            if (vibrateOnly) {
+                // Keep the notification silent. On Android O+ the soundless channel governs this;
+                // on older versions clearing the builder sound guarantees no ringtone plays.
+                mBuilder.setSound(null);
+            } else {
+                Uri uri = Uri.parse(ringtone);
+                try {
+                    mBuilder.setSound(fixRingtoneUri(uri));
+                } catch (SecurityException e) {
+                    Log.d(Config.LOGTAG, "unable to use custom notification sound " + uri.toString());
+                }
             }
         } else {
             mBuilder.setLocalOnly(true);
@@ -1432,11 +1543,16 @@ public class NotificationService {
         setNotificationColor(builder, account);
     }
 
-    private Builder buildMultipleConversation(final boolean notify, final boolean quietHours) {
+    private Builder buildMultipleConversation(
+            final boolean notify, final boolean quietHours, final boolean vibrateOnly) {
         final Builder mBuilder =
                 new NotificationCompat.Builder(
                         mXmppConnectionService,
-                        notify && !quietHours ? MESSAGES_NOTIFICATION_CHANNEL : "silent_messages");
+                        !notify || quietHours
+                                ? SILENT_MESSAGES_CHANNEL
+                                : (vibrateOnly
+                                        ? MESSAGES_VIBRATE_NOTIFICATION_CHANNEL
+                                        : MESSAGES_NOTIFICATION_CHANNEL));
         final NotificationCompat.InboxStyle style = new NotificationCompat.InboxStyle();
         style.setBigContentTitle(
                 mXmppConnectionService
@@ -1501,8 +1617,16 @@ public class NotificationService {
     }
 
     private Builder buildSingleConversations(
-            final ArrayList<Message> messages, final boolean notify, final boolean quietHours) {
-        final var channel = notify && !quietHours ? MESSAGES_NOTIFICATION_CHANNEL : "silent_messages";
+            final ArrayList<Message> messages,
+            final boolean notify,
+            final boolean quietHours,
+            final boolean vibrateOnly) {
+        final var channel =
+                !notify || quietHours
+                        ? SILENT_MESSAGES_CHANNEL
+                        : (vibrateOnly
+                                ? MESSAGES_VIBRATE_NOTIFICATION_CHANNEL
+                                : MESSAGES_NOTIFICATION_CHANNEL);
         final Builder notificationBuilder =
                 new NotificationCompat.Builder(mXmppConnectionService, channel);
         if (messages.isEmpty()) {

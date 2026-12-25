@@ -78,6 +78,9 @@ public class MessageGenerator extends AbstractGenerator {
         if (message.edited()) {
             packet.addExtension(new Replace(message.getEditedIdWireFormat()));
         }
+        if ("vibrate".equals(message.getNotifyMode())) {
+            packet.addChild("notify", "urn:custom:notify").setAttribute("mode", "vibrate");
+        }
         if (!legacyEncryption) {
             if (message.getSubject() != null && message.getSubject().length() > 0) packet.addChild("subject").setContent(message.getSubject());
             // Legacy encryption can't handle advanced payloads

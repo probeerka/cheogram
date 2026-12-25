@@ -129,7 +129,7 @@ import im.conversations.android.xmpp.model.disco.info.InfoQuery;
 public class DatabaseBackend extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "history";
-    private static final int DATABASE_VERSION = 54;
+    private static final int DATABASE_VERSION = 55;
 
     private static boolean requiresMessageIndexRebuild = false;
     private static DatabaseBackend instance = null;
@@ -755,7 +755,9 @@ public class DatabaseBackend extends SQLiteOpenHelper {
                         + Message.REACTIONS
                         + " TEXT,"
                         + Message.REMOTE_MSG_ID
-                        + " TEXT, FOREIGN KEY("
+                        + " TEXT,"
+                        + Message.NOTIFY_MODE
+                        + " TEXT DEFAULT 'normal', FOREIGN KEY("
                         + Message.CONVERSATION
                         + ") REFERENCES "
                         + Conversation.TABLENAME
@@ -1357,6 +1359,14 @@ public class DatabaseBackend extends SQLiteOpenHelper {
             db.execSQL(CREATE_CAPS_CACHE_TABLE);
             db.execSQL(CREATE_CAPS_CACHE_INDEX_CAPS);
             db.execSQL(CREATE_CAPS_CACHE_INDEX_CAPS2);
+        }
+        if (oldVersion < 55 && newVersion >= 55) {
+            db.execSQL(
+                    "ALTER TABLE "
+                            + Message.TABLENAME
+                            + " ADD COLUMN "
+                            + Message.NOTIFY_MODE
+                            + " TEXT DEFAULT 'normal'");
         }
     }
 
